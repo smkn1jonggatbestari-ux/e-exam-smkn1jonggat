@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mata Pelajaran — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <div id="headerMount"></div>
+
+      <main class="content-body">
+        <section class="card-panel">
+          <div class="toolbar-row">
+            <div class="filter-group">
+              <input type="text" id="searchMapelInput" class="form-control" placeholder="Cari Kode / Nama Mata Pelajaran..." style="width: 280px;" />
+            </div>
+            <button type="button" class="btn btn-primary" id="btnOpenSubjectModal">
+              <i class="ri-book-2-line"></i> + Tambah Mata Pelajaran
+            </button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Kode Mapel</th>
+                  <th>Nama Mata Pelajaran</th>
+                  <th>Kelompok / Kategori</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="subjectsTableBody">
+                <tr>
+                  <td colspan="4" style="text-align: center; padding: 24px;">
+                    Memuat daftar mata pelajaran dari Firebase Firestore...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <div id="footerMount"></div>
+    </div>
+  </div>
+
+  <!-- Modal Tambah / Edit Mata Pelajaran -->
+  <div class="modal-backdrop" id="subjectModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="subjectModalTitle">Tambah Mata Pelajaran Baru</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="subjectModal">&times;</button>
+      </div>
+      <form id="subjectForm">
+        <div class="modal-body">
+          <input type="hidden" id="editSubjectId" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="subjectKode">Kode Mata Pelajaran</label>
+              <input type="text" id="subjectKode" class="form-control" placeholder="Contoh: DKV-X-01" required />
+            </div>
+            <div class="form-group">
+              <label for="subjectKelompok">Kelompok Mata Pelajaran</label>
+              <select id="subjectKelompok" class="form-control" required>
+                <option value="Umum / Muatan Nasional">Umum / Muatan Nasional</option>
+                <option value="Kejuruan / Produktif">Kejuruan / Produktif</option>
+                <option value="Muatan Lokal / Pilihan">Muatan Lokal / Pilihan</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="subjectNama">Nama Mata Pelajaran</label>
+            <input type="text" id="subjectNama" class="form-control" placeholder="Contoh: Dasar-Dasar Desain Komunikasi Visual" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="subjectModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Mata Pelajaran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/master-data.js"></script>
+  <script type="module">
+    import { initAppShell, openModal, closeModal } from "./assets/js/ui-layout.js";
+    initAppShell({
+      pageTitle: "Manajemen Mata Pelajaran",
+      pageSubtitle: "Kelola Seluruh Mata Pelajaran Umum & Produktif SMKN 1 Jonggat",
+      allowedRoles: ["admin"]
+    });
+
+    document.getElementById("btnOpenSubjectModal").addEventListener("click", () => openModal("subjectModal"));
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+  </script>
+</body>
+</html>

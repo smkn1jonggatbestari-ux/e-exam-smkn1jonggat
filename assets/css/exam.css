@@ -1,0 +1,321 @@
+/* ==========================================================================
+   E-EXAM SMKN 1 JONGGAT - EXAM ROOM & PRINT STYLESHEET
+   Dikembangkan oleh Sahroni
+   ========================================================================== */
+
+.exam-mode-body {
+  background: #F1F5F9;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.exam-topbar {
+  background: linear-gradient(90deg, #060E1F 0%, #0B192C 55%, #1E3A8A 100%);
+  color: #FFFFFF;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  box-shadow: 0 4px 16px rgba(6, 14, 31, 0.25);
+  position: sticky;
+  top: 0;
+  z-index: 80;
+}
+
+.exam-brand-area {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.exam-brand-area h2 {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.exam-brand-area span {
+  font-size: 12px;
+  color: #38BDF8;
+}
+
+.exam-status-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.timer-box {
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid #38BDF8;
+  color: #FFFFFF;
+  padding: 8px 16px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.5px;
+}
+
+.timer-box.warning {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: #EF4444;
+  color: #FCA5A5;
+}
+
+.violation-pill {
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid #F59E0B;
+  color: #FDE68A;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.exam-workspace {
+  flex: 1;
+  max-width: 1360px;
+  width: 100%;
+  margin: 22px auto;
+  padding: 0 20px;
+  display: grid;
+  grid-template-columns: 1fr 310px;
+  gap: 22px;
+  align-items: start;
+}
+
+.question-stage-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 26px;
+  box-shadow: 0 4px 18px rgba(11, 25, 44, 0.05);
+}
+
+.question-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.question-number-tag {
+  background: #0B192C;
+  color: #FFFFFF;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.question-prompt-text {
+  font-size: 16px;
+  line-height: 1.75;
+  color: #0F172A;
+  margin-bottom: 20px;
+}
+
+.question-media-img {
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 12px;
+  border: 1px solid #E2E8F0;
+  margin-bottom: 20px;
+}
+
+.options-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.option-choice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: #FFFFFF;
+}
+
+.option-choice-card:hover {
+  border-color: #2563EB;
+  background: #EFF6FF;
+}
+
+.option-choice-card.selected {
+  border-color: #2563EB;
+  background: #EFF6FF;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.option-letter-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #F1F5F9;
+  color: #0B192C;
+  font-weight: 800;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.option-choice-card.selected .option-letter-badge {
+  background: #2563EB;
+  color: #FFFFFF;
+}
+
+.question-nav-footer {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.btn-flag {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #F59E0B;
+}
+
+.btn-flag.flagged {
+  background: #F59E0B;
+  color: #FFFFFF;
+}
+
+/* --- PANEL NAVIGASI NOMOR SOAL --- */
+.nav-panel-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 4px 18px rgba(11, 25, 44, 0.05);
+  position: sticky;
+  top: 88px;
+}
+
+.nav-panel-card h3 {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0B192C;
+  margin-bottom: 14px;
+}
+
+.question-number-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.q-num-btn {
+  height: 38px;
+  border-radius: 8px;
+  border: 1.5px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.q-num-btn.current {
+  border-color: #0B192C;
+  box-shadow: 0 0 0 2px #38BDF8;
+}
+
+.q-num-btn.answered {
+  background: #2563EB;
+  border-color: #2563EB;
+  color: #FFFFFF;
+}
+
+.q-num-btn.flagged {
+  background: #F59E0B;
+  border-color: #F59E0B;
+  color: #FFFFFF;
+}
+
+.nav-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #64748B;
+  padding-top: 12px;
+  border-top: 1px solid #E2E8F0;
+  margin-bottom: 16px;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+@media (max-width: 960px) {
+  .exam-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .nav-panel-card {
+    position: static;
+  }
+}
+
+/* --- PENGATURAN CETAK RAMAH TINTA (PUTIH BERSIH) --- */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  .sidebar, .top-header, .toolbar-row, .no-print, .app-footer {
+    display: none !important;
+  }
+
+  .main-area {
+    margin-left: 0 !important;
+  }
+
+  .content-body {
+    padding: 0 !important;
+  }
+
+  .card-panel {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .data-table th, .data-table td {
+    border: 1px solid #94A3B8 !important;
+    padding: 8px 10px !important;
+    font-size: 11px !important;
+    color: #000000 !important;
+  }
+}

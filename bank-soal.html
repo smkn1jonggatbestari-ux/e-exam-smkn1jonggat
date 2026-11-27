@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bank Soal — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <div id="headerMount"></div>
+
+      <main class="content-body">
+        <section class="card-panel">
+          <div class="toolbar-row">
+            <div class="filter-group">
+              <select id="filterBankMapel" class="form-control" style="width: 250px;">
+                <option value="all">Semua Mata Pelajaran</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnOpenBankModal">
+              <i class="ri-folder-add-line"></i> + Buat Bank Soal Baru
+            </button>
+          </div>
+
+          <div class="cards-grid-3" id="questionBanksGrid">
+            <div class="alert-box alert-info" style="grid-column: 1 / -1;">
+              <i class="ri-loader-4-line"></i>
+              <span>Memuat daftar bank soal dari Firebase Firestore...</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel Kelola Butir Soal di dalam Bank Soal Terpilih -->
+        <section class="card-panel hidden" id="selectedBankSection">
+          <div class="card-header">
+            <h3><i class="ri-list-check-2"></i> Daftar Butir Soal: <span id="selectedBankTitle">-</span></h3>
+            <div class="filter-group">
+              <button type="button" class="btn btn-outline btn-sm" id="btnCloseBankDetail">Tutup Daftar</button>
+              <button type="button" class="btn btn-cyan btn-sm" id="btnOpenReuseModal">
+                <i class="ri-file-copy-2-line"></i> Gunakan Kembali Soal
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnOpenQuestionModal">
+                <i class="ri-add-line"></i> + Tambah Butir Soal
+              </button>
+            </div>
+          </div>
+
+          <div id="questionsListContainer" style="display: grid; gap: 14px;"></div>
+        </section>
+      </main>
+
+      <div id="footerMount"></div>
+    </div>
+  </div>
+
+  <!-- Modal Buat Wadah Bank Soal -->
+  <div class="modal-backdrop" id="bankModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Buat Bank Soal Baru</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="bankModal">&times;</button>
+      </div>
+      <form id="bankForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="bankJudul">Judul Bank Soal</label>
+            <input type="text" id="bankJudul" class="form-control" placeholder="Contoh: Bank Soal PAS Ganjil DKV Kelas X" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="bankSubjectId">Mata Pelajaran</label>
+              <select id="bankSubjectId" class="form-control" required></select>
+            </div>
+            <div class="form-group">
+              <label for="bankTingkat">Tingkat Kelas</label>
+              <select id="bankTingkat" class="form-control" required>
+                <option value="X">Kelas X</option>
+                <option value="XI">Kelas XI</option>
+                <option value="XII">Kelas XII</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="bankModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Bank Soal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Gunakan Kembali Soal dari Bank Lain -->
+  <div class="modal-backdrop" id="reuseQuestionModal">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <h3>Gunakan Kembali Soal dari Bank Soal Lain</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="reuseQuestionModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="reuseSourceBankSelect">Pilih Bank Soal Sumber</label>
+          <select id="reuseSourceBankSelect" class="form-control"></select>
+        </div>
+        <div id="reuseQuestionsList" style="display: grid; gap: 10px; max-height: 360px; overflow-y: auto;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal="reuseQuestionModal">Batal</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmReuseQuestions">Salin Soal Terpilih ke Bank Ini</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editor Butir Soal (5 Jenis Soal) -->
+  <div class="modal-backdrop" id="questionModal">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <h3 id="questionModalTitle">Editor Butir Soal</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="questionModal">&times;</button>
+      </div>
+      <form id="questionForm">
+        <div class="modal-body">
+          <input type="hidden" id="editQuestionId" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="qTypeSelect">Jenis Soal</label>
+              <select id="qTypeSelect" class="form-control" required>
+                <option value="pg">Pilihan Ganda (1 Jawaban Benar)</option>
+                <option value="pg_kompleks">Pilihan Ganda Kompleks (&gt;1 Jawaban Benar)</option>
+                <option value="benar_salah">Benar atau Salah</option>
+                <option value="isian_singkat">Isian Singkat</option>
+                <option value="esai">Esai / Uraian</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="qBobot">Bobot Nilai Soal</label>
+              <input type="number" id="qBobot" class="form-control" value="2" min="1" step="0.5" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="qPertanyaan">Pertanyaan / Stimulus Soal</label>
+            <textarea id="qPertanyaan" class="form-control" rows="4" placeholder="Tuliskan pertanyaan soal di sini..." required></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="qGambarUrl">URL Gambar Pendukung (Opsional)</label>
+            <input type="url" id="qGambarUrl" class="form-control" placeholder="https://..." />
+          </div>
+
+          <div id="pgOptionsSection">
+            <label style="font-size: 13px; font-weight: 700; color: var(--navy-900); display: block; margin-bottom: 8px;">
+              Pilihan Jawaban &amp; Penanda Kunci (Centang yang Benar)
+            </label>
+            <div style="display: grid; gap: 8px; margin-bottom: 16px;">
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <input type="checkbox" class="key-check" value="A" />
+                <strong>A.</strong>
+                <input type="text" id="optA" class="form-control" placeholder="Teks pilihan A" />
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <input type="checkbox" class="key-check" value="B" />
+                <strong>B.</strong>
+                <input type="text" id="optB" class="form-control" placeholder="Teks pilihan B" />
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <input type="checkbox" class="key-check" value="C" />
+                <strong>C.</strong>
+                <input type="text" id="optC" class="form-control" placeholder="Teks pilihan C" />
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <input type="checkbox" class="key-check" value="D" />
+                <strong>D.</strong>
+                <input type="text" id="optD" class="form-control" placeholder="Teks pilihan D" />
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <input type="checkbox" class="key-check" value="E" />
+                <strong>E.</strong>
+                <input type="text" id="optE" class="form-control" placeholder="Teks pilihan E (Opsional)" />
+              </div>
+            </div>
+          </div>
+
+          <div id="bsKeySection" class="form-group hidden">
+            <label for="qKunciBs">Kunci Jawaban Benar / Salah</label>
+            <select id="qKunciBs" class="form-control">
+              <option value="BENAR">BENAR</option>
+              <option value="SALAH">SALAH</option>
+            </select>
+          </div>
+
+          <div id="isianKeySection" class="form-group hidden">
+            <label for="qKunciIsian">Kunci Jawaban Isian Singkat (Pisahkan variasi jawaban dengan koma)</label>
+            <input type="text" id="qKunciIsian" class="form-control" placeholder="Contoh: CPU, Central Processing Unit" />
+          </div>
+
+          <div class="form-group">
+            <label for="qPembahasan">Pembahasan / Rubrik Penilaian (Opsional — Terproteksi)</label>
+            <textarea id="qPembahasan" class="form-control" rows="2" placeholder="Catatan pembahasan atau pedoman penskoran esai..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="questionModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Butir Soal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/question-bank.js"></script>
+  <script type="module">
+    import { initAppShell, openModal, closeModal } from "./assets/js/ui-layout.js";
+    initAppShell({
+      pageTitle: "Bank Soal Digital",
+      pageSubtitle: "Penyusunan Butir Soal Terproteksi Lintas Mata Pelajaran",
+      allowedRoles: ["admin", "guru"]
+    });
+
+    const qTypeSelect = document.getElementById("qTypeSelect");
+    const pgSec = document.getElementById("pgOptionsSection");
+    const bsSec = document.getElementById("bsKeySection");
+    const isianSec = document.getElementById("isianKeySection");
+
+    qTypeSelect.addEventListener("change", () => {
+      const val = qTypeSelect.value;
+      pgSec.classList.toggle("hidden", val !== "pg" && val !== "pg_kompleks");
+      bsSec.classList.toggle("hidden", val !== "benar_salah");
+      isianSec.classList.toggle("hidden", val !== "isian_singkat");
+    });
+
+    document.getElementById("btnOpenBankModal").addEventListener("click", () => openModal("bankModal"));
+    document.getElementById("btnOpenQuestionModal").addEventListener("click", () => openModal("questionModal"));
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+  </script>
+</body>
+</html>

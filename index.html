@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body class="login-page">
+  <main class="login-container">
+    <!-- Panel Identitas Sekolah -->
+    <section class="login-brand-panel">
+      <div>
+        <div class="brand-badge">
+          <i class="ri-cpu-line"></i>
+          <span>COMPUTER BASED TEST SYSTEM</span>
+        </div>
+
+        <div class="login-logo-box">
+          <div class="school-emblem">
+            <i class="ri-shield-star-fill"></i>
+          </div>
+          <div>
+            <h1>E-EXAM<br />SMKN 1 JONGGAT</h1>
+          </div>
+        </div>
+
+        <p class="subtitle">
+          Platform evaluasi pembelajaran digital terpadu untuk seluruh jurusan dan tingkatan kelas X, XI, dan XII di SMK Negeri 1 Jonggat.
+        </p>
+
+        <div class="feature-pills">
+          <div class="feature-pill-item">
+            <i class="ri-lock-2-line"></i>
+            <span>Autentikasi Terenkripsi &amp; Isolasi Kunci Jawaban</span>
+          </div>
+          <div class="feature-pill-item">
+            <i class="ri-radar-line"></i>
+            <span>Pengawasan Sesi Real-Time &amp; Anti-Cheating</span>
+          </div>
+          <div class="feature-pill-item">
+            <i class="ri-smartphone-line"></i>
+            <span>Responsif di Komputer, Laptop, Tablet &amp; HP</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-credit">
+        <strong>E-EXAM SMKN 1 JONGGAT</strong><br />
+        Dikembangkan oleh <strong>Sahroni</strong>
+      </div>
+    </section>
+
+    <!-- Panel Formulir Masuk -->
+    <section class="login-form-panel">
+      <h2>Masuk ke Sistem Ujian</h2>
+      <p class="form-desc">Gunakan akun resmi Admin, Guru, atau Siswa yang terdaftar di SMKN 1 Jonggat.</p>
+
+      <div id="loginAlert" class="alert-box alert-danger hidden">
+        <i class="ri-error-warning-line"></i>
+        <span id="loginAlertText">Email atau kata sandi tidak sesuai.</span>
+      </div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="loginEmail">Alamat Email Sekolah</label>
+          <div class="input-icon-wrap">
+            <i class="ri-mail-line left-icon"></i>
+            <input
+              type="email"
+              id="loginEmail"
+              class="form-control"
+              placeholder="contoh: admin@smkn1jonggat.net"
+              required
+              autocomplete="username"
+            />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="loginPassword">Kata Sandi</label>
+          <div class="input-icon-wrap">
+            <i class="ri-key-2-line left-icon"></i>
+            <input
+              type="password"
+              id="loginPassword"
+              class="form-control"
+              placeholder="Masukkan kata sandi"
+              required
+              autocomplete="current-password"
+            />
+            <button type="button" id="togglePasswordBtn" class="toggle-pass-btn" aria-label="Lihat Kata Sandi">
+              <i class="ri-eye-line"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="loginBtn" class="btn btn-primary btn-block" style="margin-top: 10px;">
+          <i class="ri-login-circle-line"></i>
+          <span>Masuk Sekarang</span>
+        </button>
+      </form>
+
+      <div class="alert-box alert-info" style="margin-top: 24px; margin-bottom: 0;">
+        <i class="ri-information-line"></i>
+        <span>Pendaftaran akun publik dinonaktifkan. Hubungi Administrator Lab Komputer SMKN 1 Jonggat jika mengalami kendala login.</span>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { auth, db } from "./assets/js/firebase-config.js";
+    import { signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+    import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+    import { redirectToRoleHome } from "./assets/js/ui-layout.js";
+
+    const loginForm = document.getElementById("loginForm");
+    const loginEmail = document.getElementById("loginEmail");
+    const loginPassword = document.getElementById("loginPassword");
+    const togglePassBtn = document.getElementById("togglePasswordBtn");
+    const loginBtn = document.getElementById("loginBtn");
+    const loginAlert = document.getElementById("loginAlert");
+    const loginAlertText = document.getElementById("loginAlertText");
+
+    togglePassBtn.addEventListener("click", () => {
+      const isHidden = loginPassword.type === "password";
+      loginPassword.type = isHidden ? "text" : "password";
+      togglePassBtn.innerHTML = isHidden ? '<i class="ri-eye-off-line"></i>' : '<i class="ri-eye-line"></i>';
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        const snap = await getDoc(doc(db, "users", user.uid));
+        if (snap.exists() && snap.data().isActive !== false) {
+          redirectToRoleHome(snap.data().role);
+        }
+      }
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginAlert.classList.add("hidden");
+      loginBtn.disabled = true;
+      loginBtn.innerHTML = '<i class="ri-loader-4-line"></i> <span>Memverifikasi Akun...</span>';
+
+      try {
+        const cred = await signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value);
+        const snap = await getDoc(doc(db, "users", cred.user.uid));
+
+        if (!snap.exists()) {
+          throw new Error("Profil pengguna belum terdaftar di database Firestore.");
+        }
+        if (snap.data().isActive === false) {
+          throw new Error("Akun Anda berstatus nonaktif. Hubungi Admin.");
+        }
+
+        redirectToRoleHome(snap.data().role);
+      } catch (err) {
+        loginAlertText.textContent = err.message || "Gagal masuk. Periksa kembali email dan kata sandi Anda.";
+        loginAlert.classList.remove("hidden");
+        loginBtn.disabled = false;
+        loginBtn.innerHTML = '<i class="ri-login-circle-line"></i> <span>Masuk Sekarang</span>';
+      }
+    });
+  </script>
+</body>
+</html>

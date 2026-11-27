@@ -1,0 +1,688 @@
+// ==========================================================================
+// E-EXAM SMKN 1 JONGGAT - MASTER DATA & ADMIN MANAGEMENT MODULE
+// Dikembangkan oleh Sahroni
+// ==========================================================================
+
+import { db, firebaseConfig } from "./firebase-config.js";
+import { openModal, closeModal } from "./ui-layout.js";
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import {
+  collection,
+  doc,
+  getDocs,
+  addDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  limit,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+// Instance Firebase Auth sekunder agar Admin tidak logout saat mendaftarkan Guru/Siswa
+function getSecondaryAuth() {
+  const existing = getApps().find((a) => a.name === "SecondaryCreatorApp");
+  const secondaryApp = existing || initializeApp(firebaseConfig, "SecondaryCreatorApp");
+  return getAuth(secondaryApp);
+}
+
+let cachedClasses = [];
+let cachedSubjects = [];
+let cachedUsers = [];
+
+document.addEventListener("app:userReady", async (e) => {
+  const profile = e.detail;
+  const page = window.location.pathname.split("/").pop();
+
+  if (page === "dashboard-admin.html" && profile.role === "admin") {
+    await initAdminDashboard();
+  } else if (page === "kelas.html" && profile.role === "admin") {
+    await initKelasPage();
+  } else if (page === "mapel.html" && profile.role === "admin") {
+    await initMapelPage();
+  } else if (page === "pengguna.html" && profile.role === "admin") {
+    await initPenggunaPage();
+  }
+});
+
+// ==========================================================================
+// A. DASHBOARD ADMIN (STATISTIK REAL-TIME & LOG PELANGGARAN)
+// ==========================================================================
+async function initAdminDashboard() {
+  try {
+    const [usersSnap, questionsSnap, examsSnap, classesSnap] = await Promise.all([
+      getDocs(collection(db, "users")),
+      getDocs(collection(db, "questions")),
+      getDocs(query(collection(db, "exams"), where("status", "==", "aktif"))),
+      getDocs(collection(db, "classes"))
+    ]);
+
+    const classMap = {};
+    classesSnap.forEach((d) => {
+      classMap[d.id] = d.data();
+    });
+
+    let totalSiswa = 0;
+    let totalGuru = 0;
+    let countX = 0;
+    let countXI = 0;
+    let countXII = 0;
+    const userMap = {};
+
+    usersSnap.forEach((d) => {
+      const u = d.data();
+      userMap[d.id] = u;
+      if (u.role === "siswa") {
+        totalSiswa++;
+        const cls = classMap[u.classId];
+        if (cls) {
+          if (cls.tingkat === "X") countX++;
+          else if (cls.tingkat === "XI") countXI++;
+          else if (cls.tingkat === "XII") countXII++;
+        }
+      } else if (u.role === "guru") {
+        totalGuru++;
+      }
+    });
+
+    document.getElementById("statTotalSiswa").textContent = totalSiswa;
+    document.getElementById("statTotalGuru").textContent = totalGuru;
+    document.getElementById("statTotalSoal").textContent = questionsSnap.size;
+    document.getElementById("statUjianAktif").textContent = examsSnap.size;
+
+    const maxBase = Math.max(totalSiswa, 1);
+    document.getElementById("countKelasX").textContent = `${countX} Siswa`;
+    document.getElementById("barKelasX").style.width = `${Math.round((countX / maxBase) * 100)}%`;
+
+    document.getElementById("countKelasXI").textContent = `${countXI} Siswa`;
+    document.getElementById("barKelasXI").style.width = `${Math.round((countXI / maxBase) * 100)}%`;
+
+    document.getElementById("countKelasXII").textContent = `${countXII} Siswa`;
+    document.getElementById("barKelasXII").style.width = `${Math.round((countXII / maxBase) * 100)}%`;
+
+    // Muat 10 catatan pelanggaran terbaru
+    const allExamsSnap = await getDocs(collection(db, "exams"));
+    const examMap = {};
+    allExamsSnap.forEach((d) => {
+      examMap[d.id] = d.data().judulUjian;
+    });
+
+    const violSnap = await getDocs(
+      query(collection(db, "exam_violations"), orderBy("timestamp", "desc"), limit(10))
+    );
+
+    const tbody = document.getElementById("recentViolationsTableBody");
+    if (violSnap.empty) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" style="text-align: center; padding: 24px; color: var(--text-muted);">
+            Belum ada catatan pelanggaran ujian yang terekam.
+          </td>
+        </tr>`;
+      return;
+    }
+
+    let rows = "";
+    violSnap.forEach((d) => {
+      const v = d.data();
+      const studentName = userMap[v.studentUid]?.namaLengkap || v.studentUid;
+      const examTitle = examMap[v.examId] || v.examId;
+      const timeStr = v.timestamp?.toDate
+        ? v.timestamp.toDate().toLocaleString("id-ID")
+        : "-";
+      const badgeClass = v.pelanggaranKe >= 3 ? "badge-danger" : "badge-warning";
+      const statusLabel = v.pelanggaranKe >= 3 ? "Pelanggaran Serius" : "Peringatan";
+
+      rows += `
+        <tr>
+          <td>${timeStr}</td>
+          <td><strong>${escapeHtml(studentName)}</strong></td>
+          <td>${escapeHtml(examTitle)}</td>
+          <td>${escapeHtml(v.deskripsi || v.jenisPelanggaran)}</td>
+          <td><span class="badge ${badgeClass}">Ke-${v.pelanggaranKe || 1}</span></td>
+          <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
+        </tr>`;
+    });
+    tbody.innerHTML = rows;
+  } catch (err) {
+    console.error("Gagal memuat Dashboard Admin:", err);
+  }
+}
+
+// ==========================================================================
+// B. MANAJEMEN KELAS & JURUSAN (X, XI, XII)
+// ==========================================================================
+async function initKelasPage() {
+  const filterSelect = document.getElementById("filterTingkatKelas");
+  const classForm = document.getElementById("classForm");
+  const btnOpen = document.getElementById("btnOpenClassModal");
+
+  btnOpen.addEventListener("click", () => {
+    document.getElementById("editClassId").value = "";
+    document.getElementById("classModalTitle").textContent = "Tambah Kelas & Rombel";
+    classForm.reset();
+    document.getElementById("classTahunAjaran").value = "2026/2027";
+  });
+
+  filterSelect.addEventListener("change", renderClassesTable);
+
+  classForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById("editClassId").value;
+    const payload = {
+      tingkat: document.getElementById("classTingkat").value,
+      rombel: document.getElementById("classRombel").value.trim(),
+      jurusan: document.getElementById("classJurusan").value.trim(),
+      namaKelas: document.getElementById("classNama").value.trim(),
+      tahunAjaran: document.getElementById("classTahunAjaran").value.trim()
+    };
+
+    try {
+      if (editId) {
+        await updateDoc(doc(db, "classes", editId), payload);
+      } else {
+        await addDoc(collection(db, "classes"), {
+          ...payload,
+          createdAt: serverTimestamp()
+        });
+      }
+      closeModal("classModal");
+      await loadClasses();
+    } catch (err) {
+      alert("Gagal menyimpan data kelas: " + err.message);
+    }
+  });
+
+  await loadClasses();
+}
+
+async function loadClasses() {
+  const snap = await getDocs(collection(db, "classes"));
+  cachedClasses = [];
+  snap.forEach((d) => cachedClasses.push({ id: d.id, ...d.data() }));
+  cachedClasses.sort((a, b) => (a.namaKelas || "").localeCompare(b.namaKelas || ""));
+  renderClassesTable();
+}
+
+function renderClassesTable() {
+  const tbody = document.getElementById("classesTableBody");
+  const filterVal = document.getElementById("filterTingkatKelas").value;
+
+  const filtered = cachedClasses.filter(
+    (c) => filterVal === "all" || c.tingkat === filterVal
+  );
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" style="text-align: center; padding: 24px;">
+          Belum ada data kelas pada filter ini. Klik "+ Tambah Kelas / Rombel" untuk menambahkan.
+        </td>
+      </tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map(
+      (c) => `
+      <tr>
+        <td><strong>${escapeHtml(c.namaKelas)}</strong></td>
+        <td><span class="badge badge-navy">Kelas ${escapeHtml(c.tingkat)}</span></td>
+        <td>${escapeHtml(c.jurusan)}</td>
+        <td>${escapeHtml(c.rombel)}</td>
+        <td>${escapeHtml(c.tahunAjaran || "-")}</td>
+        <td>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.editClassItem('${c.id}')">
+            <i class="ri-edit-line"></i> Edit
+          </button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="window.deleteClassItem('${c.id}', '${escapeHtml(c.namaKelas)}')">
+            <i class="ri-delete-bin-line"></i> Hapus
+          </button>
+        </td>
+      </tr>`
+    )
+    .join("");
+}
+
+window.editClassItem = (id) => {
+  const cls = cachedClasses.find((c) => c.id === id);
+  if (!cls) return;
+  document.getElementById("editClassId").value = cls.id;
+  document.getElementById("classModalTitle").textContent = "Edit Data Kelas";
+  document.getElementById("classTingkat").value = cls.tingkat;
+  document.getElementById("classRombel").value = cls.rombel;
+  document.getElementById("classJurusan").value = cls.jurusan;
+  document.getElementById("classNama").value = cls.namaKelas;
+  document.getElementById("classTahunAjaran").value = cls.tahunAjaran || "2026/2027";
+  openModal("classModal");
+};
+
+window.deleteClassItem = async (id, nama) => {
+  if (!confirm(`Hapus kelas "${nama}" dari database?`)) return;
+  try {
+    await deleteDoc(doc(db, "classes", id));
+    await loadClasses();
+  } catch (err) {
+    alert("Gagal menghapus kelas: " + err.message);
+  }
+};
+
+// ==========================================================================
+// C. MANAJEMEN MATA PELAJARAN (TANPA BATAS)
+// ==========================================================================
+async function initMapelPage() {
+  const searchInput = document.getElementById("searchMapelInput");
+  const subjectForm = document.getElementById("subjectForm");
+  const btnOpen = document.getElementById("btnOpenSubjectModal");
+
+  btnOpen.addEventListener("click", () => {
+    document.getElementById("editSubjectId").value = "";
+    document.getElementById("subjectModalTitle").textContent = "Tambah Mata Pelajaran Baru";
+    subjectForm.reset();
+  });
+
+  searchInput.addEventListener("input", renderSubjectsTable);
+
+  subjectForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById("editSubjectId").value;
+    const payload = {
+      kodeMapel: document.getElementById("subjectKode").value.trim().toUpperCase(),
+      namaMapel: document.getElementById("subjectNama").value.trim(),
+      kelompok: document.getElementById("subjectKelompok").value
+    };
+
+    try {
+      if (editId) {
+        await updateDoc(doc(db, "subjects", editId), payload);
+      } else {
+        await addDoc(collection(db, "subjects"), {
+          ...payload,
+          createdAt: serverTimestamp()
+        });
+      }
+      closeModal("subjectModal");
+      await loadSubjects();
+    } catch (err) {
+      alert("Gagal menyimpan mata pelajaran: " + err.message);
+    }
+  });
+
+  await loadSubjects();
+}
+
+async function loadSubjects() {
+  const snap = await getDocs(collection(db, "subjects"));
+  cachedSubjects = [];
+  snap.forEach((d) => cachedSubjects.push({ id: d.id, ...d.data() }));
+  cachedSubjects.sort((a, b) => (a.namaMapel || "").localeCompare(b.namaMapel || ""));
+  renderSubjectsTable();
+}
+
+function renderSubjectsTable() {
+  const tbody = document.getElementById("subjectsTableBody");
+  const keyword = document.getElementById("searchMapelInput").value.trim().toLowerCase();
+
+  const filtered = cachedSubjects.filter(
+    (s) =>
+      (s.kodeMapel || "").toLowerCase().includes(keyword) ||
+      (s.namaMapel || "").toLowerCase().includes(keyword)
+  );
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="4" style="text-align: center; padding: 24px;">
+          Belum ada data mata pelajaran ditemukan.
+        </td>
+      </tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map(
+      (s) => `
+      <tr>
+        <td><span class="badge badge-blue">${escapeHtml(s.kodeMapel)}</span></td>
+        <td><strong>${escapeHtml(s.namaMapel)}</strong></td>
+        <td>${escapeHtml(s.kelompok || "-")}</td>
+        <td>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.editSubjectItem('${s.id}')">
+            <i class="ri-edit-line"></i> Edit
+          </button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="window.deleteSubjectItem('${s.id}', '${escapeHtml(s.namaMapel)}')">
+            <i class="ri-delete-bin-line"></i> Hapus
+          </button>
+        </td>
+      </tr>`
+    )
+    .join("");
+}
+
+window.editSubjectItem = (id) => {
+  const sub = cachedSubjects.find((s) => s.id === id);
+  if (!sub) return;
+  document.getElementById("editSubjectId").value = sub.id;
+  document.getElementById("subjectModalTitle").textContent = "Edit Mata Pelajaran";
+  document.getElementById("subjectKode").value = sub.kodeMapel;
+  document.getElementById("subjectNama").value = sub.namaMapel;
+  document.getElementById("subjectKelompok").value = sub.kelompok || "Umum / Muatan Nasional";
+  openModal("subjectModal");
+};
+
+window.deleteSubjectItem = async (id, nama) => {
+  if (!confirm(`Hapus mata pelajaran "${nama}"?`)) return;
+  try {
+    await deleteDoc(doc(db, "subjects", id));
+    await loadSubjects();
+  } catch (err) {
+    alert("Gagal menghapus mata pelajaran: " + err.message);
+  }
+};
+
+// ==========================================================================
+// D. MANAJEMEN PENGGUNA (ADMIN, GURU, SISWA & IMPOR CSV)
+// ==========================================================================
+async function initPenggunaPage() {
+  const roleFilter = document.getElementById("filterUserRole");
+  const searchInput = document.getElementById("searchUserInput");
+  const userRoleSelect = document.getElementById("userRoleSelect");
+  const userClassGroup = document.getElementById("userClassGroup");
+  const userForm = document.getElementById("userForm");
+  const btnOpenUser = document.getElementById("btnOpenUserModal");
+  const btnDownloadTemplate = document.getElementById("downloadCsvTemplateBtn");
+  const csvForm = document.getElementById("csvForm");
+
+  // Muat daftar kelas untuk dropdown pilihan kelas siswa
+  const classesSnap = await getDocs(collection(db, "classes"));
+  cachedClasses = [];
+  classesSnap.forEach((d) => cachedClasses.push({ id: d.id, ...d.data() }));
+  cachedClasses.sort((a, b) => (a.namaKelas || "").localeCompare(b.namaKelas || ""));
+
+  const classSelect = document.getElementById("userClassSelect");
+  classSelect.innerHTML =
+    `<option value="">-- Pilih Kelas Siswa --</option>` +
+    cachedClasses
+      .map((c) => `<option value="${c.id}">${escapeHtml(c.namaKelas)} (${escapeHtml(c.jurusan)})</option>`)
+      .join("");
+
+  userRoleSelect.addEventListener("change", () => {
+    userClassGroup.classList.toggle("hidden", userRoleSelect.value !== "siswa");
+  });
+
+  btnOpenUser.addEventListener("click", () => {
+    document.getElementById("editUserUid").value = "";
+    document.getElementById("userModalTitle").textContent = "Tambah Akun Pengguna Baru";
+    userForm.reset();
+    document.getElementById("userEmail").disabled = false;
+    document.getElementById("userPassword").required = true;
+    document.getElementById("userRoleSelect").disabled = false;
+    userClassGroup.classList.remove("hidden");
+  });
+
+  roleFilter.addEventListener("change", renderUsersTable);
+  searchInput.addEventListener("input", renderUsersTable);
+
+  // Simpan Tambah / Edit Pengguna
+  userForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const editUid = document.getElementById("editUserUid").value;
+    const role = userRoleSelect.value;
+    const nomorInduk = document.getElementById("userNomorInduk").value.trim();
+    const namaLengkap = document.getElementById("userNamaLengkap").value.trim();
+    const email = document.getElementById("userEmail").value.trim();
+    const password = document.getElementById("userPassword").value;
+    const classId = role === "siswa" ? classSelect.value : "";
+    const selectedClassObj = cachedClasses.find((c) => c.id === classId);
+    const namaKelas = selectedClassObj ? selectedClassObj.namaKelas : "";
+
+    if (role === "siswa" && !classId) {
+      alert("Silakan pilih kelas untuk akun siswa.");
+      return;
+    }
+
+    try {
+      if (editUid) {
+        await updateDoc(doc(db, "users", editUid), {
+          nomorInduk,
+          namaLengkap,
+          classId,
+          namaKelas
+        });
+      } else {
+        const secAuth = getSecondaryAuth();
+        const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+        const newUid = cred.user.uid;
+        await signOut(secAuth);
+
+        await setDoc(doc(db, "users", newUid), {
+          nomorInduk,
+          namaLengkap,
+          email,
+          role,
+          classId,
+          namaKelas,
+          isActive: true,
+          createdAt: serverTimestamp()
+        });
+      }
+
+      closeModal("userModal");
+      await loadUsers();
+    } catch (err) {
+      alert("Gagal menyimpan akun pengguna: " + err.message);
+    }
+  });
+
+  // Unduh Template CSV
+  btnDownloadTemplate.addEventListener("click", () => {
+    const sampleClassName = cachedClasses[0]?.namaKelas || "X DKV 1";
+    const csvContent =
+      "nisn,nama_lengkap,email,password,nama_kelas\n" +
+      `0081234567,Lalu Ahmad Fauzan,fauzan@smkn1jonggat.net,siswa123,${sampleClassName}\n` +
+      `0081234568,Baiq Siti Rahmawati,rahmawati@smkn1jonggat.net,siswa123,${sampleClassName}\n`;
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "template_impor_siswa_smkn1jonggat.csv";
+    link.click();
+  });
+
+  // Proses Impor CSV Massal
+  csvForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = document.getElementById("csvFileInput").files[0];
+    if (!file) return;
+
+    const progressBox = document.getElementById("csvImportProgress");
+    progressBox.classList.remove("hidden", "alert-danger");
+    progressBox.classList.add("alert-info");
+    progressBox.textContent = "Membaca file CSV dan memproses pendaftaran akun...";
+
+    const text = await file.text();
+    const lines = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+
+    if (lines.length < 2) {
+      progressBox.classList.replace("alert-info", "alert-danger");
+      progressBox.textContent = "File CSV kosong atau tidak memiliki baris data.";
+      return;
+    }
+
+    const delimiter = lines[0].includes(";") ? ";" : ",";
+    const secAuth = getSecondaryAuth();
+    let successCount = 0;
+    let failLogs = [];
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(delimiter).map((c) => c.trim().replace(/^"|"$/g, ""));
+      if (cols.length < 5) {
+        failLogs.push(`Baris ${i + 1}: Jumlah kolom kurang dari 5.`);
+        continue;
+      }
+
+      const [nisn, namaLengkap, email, password, namaKelasInput] = cols;
+      const matchedClass = cachedClasses.find(
+        (c) => (c.namaKelas || "").toLowerCase() === namaKelasInput.toLowerCase()
+      );
+
+      if (!matchedClass) {
+        failLogs.push(`Baris ${i + 1} (${namaLengkap}): Kelas "${namaKelasInput}" tidak ditemukan.`);
+        continue;
+      }
+
+      try {
+        const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+        const uid = cred.user.uid;
+        await signOut(secAuth);
+
+        await setDoc(doc(db, "users", uid), {
+          nomorInduk: nisn,
+          namaLengkap,
+          email,
+          role: "siswa",
+          classId: matchedClass.id,
+          namaKelas: matchedClass.namaKelas,
+          isActive: true,
+          createdAt: serverTimestamp()
+        });
+        successCount++;
+        progressBox.textContent = `Memproses... ${successCount} akun berhasil didaftarkan.`;
+      } catch (err) {
+        failLogs.push(`Baris ${i + 1} (${email}): ${err.message}`);
+      }
+    }
+
+    progressBox.classList.replace("alert-info", successCount > 0 ? "alert-success" : "alert-danger");
+    progressBox.innerHTML =
+      `Selesai! Berhasil mendaftarkan <strong>${successCount}</strong> akun siswa.` +
+      (failLogs.length > 0
+        ? `<br><small>Gagal (${failLogs.length}): ${failLogs.slice(0, 3).join(" | ")}</small>`
+        : "");
+
+    await loadUsers();
+  });
+
+  await loadUsers();
+}
+
+async function loadUsers() {
+  const snap = await getDocs(collection(db, "users"));
+  cachedUsers = [];
+  snap.forEach((d) => cachedUsers.push({ uid: d.id, ...d.data() }));
+  cachedUsers.sort((a, b) => (a.namaLengkap || "").localeCompare(b.namaLengkap || ""));
+  renderUsersTable();
+}
+
+function renderUsersTable() {
+  const tbody = document.getElementById("usersTableBody");
+  const roleVal = document.getElementById("filterUserRole").value;
+  const keyword = document.getElementById("searchUserInput").value.trim().toLowerCase();
+
+  const filtered = cachedUsers.filter((u) => {
+    const matchRole = roleVal === "all" || u.role === roleVal;
+    const matchKeyword =
+      (u.namaLengkap || "").toLowerCase().includes(keyword) ||
+      (u.nomorInduk || "").toLowerCase().includes(keyword) ||
+      (u.email || "").toLowerCase().includes(keyword);
+    return matchRole && matchKeyword;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align: center; padding: 24px;">
+          Tidak ada data pengguna yang sesuai dengan filter.
+        </td>
+      </tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((u) => {
+      const roleBadge =
+        u.role === "admin"
+          ? "badge-navy"
+          : u.role === "guru"
+          ? "badge-blue"
+          : "badge-success";
+      const infoExtra =
+        u.role === "siswa" ? escapeHtml(u.namaKelas || "-") : u.role === "guru" ? "Pengampu Mapel" : "Full Akses";
+      const statusBadge =
+        u.isActive !== false
+          ? `<span class="badge badge-success">Aktif</span>`
+          : `<span class="badge badge-danger">Nonaktif</span>`;
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(u.nomorInduk || "-")}</strong></td>
+          <td>${escapeHtml(u.namaLengkap)}</td>
+          <td>${escapeHtml(u.email)}</td>
+          <td><span class="badge ${roleBadge}">${escapeHtml((u.role || "").toUpperCase())}</span></td>
+          <td>${infoExtra}</td>
+          <td>${statusBadge}</td>
+          <td>
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.editUserItem('${u.uid}')">
+              <i class="ri-edit-line"></i> Edit
+            </button>
+            ${
+              u.role !== "admin"
+                ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.toggleUserStatus('${u.uid}', ${u.isActive !== false})">
+                    ${u.isActive !== false ? "Nonaktifkan" : "Aktifkan"}
+                   </button>`
+                : ""
+            }
+          </td>
+        </tr>`;
+    })
+    .join("");
+}
+
+window.editUserItem = (uid) => {
+  const u = cachedUsers.find((item) => item.uid === uid);
+  if (!u) return;
+  document.getElementById("editUserUid").value = u.uid;
+  document.getElementById("userModalTitle").textContent = "Edit Profil Pengguna";
+  document.getElementById("userRoleSelect").value = u.role;
+  document.getElementById("userRoleSelect").disabled = true;
+  document.getElementById("userNomorInduk").value = u.nomorInduk || "";
+  document.getElementById("userNamaLengkap").value = u.namaLengkap || "";
+  document.getElementById("userEmail").value = u.email || "";
+  document.getElementById("userEmail").disabled = true;
+  document.getElementById("userPassword").value = "";
+  document.getElementById("userPassword").required = false;
+
+  const classGroup = document.getElementById("userClassGroup");
+  classGroup.classList.toggle("hidden", u.role !== "siswa");
+  document.getElementById("userClassSelect").value = u.classId || "";
+  openModal("userModal");
+};
+
+window.toggleUserStatus = async (uid, currentStatus) => {
+  const actionLabel = currentStatus ? "menonaktifkan" : "mengaktifkan kembali";
+  if (!confirm(`Apakah Anda yakin ingin ${actionLabel} akun pengguna ini?`)) return;
+  try {
+    await updateDoc(doc(db, "users", uid), { isActive: !currentStatus });
+    await loadUsers();
+  } catch (err) {
+    alert("Gagal memperbarui status akun: " + err.message);
+  }
+};
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}

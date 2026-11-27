@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruang Ujian — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/exam.css" />
+</head>
+<body class="exam-mode-body">
+  <!-- Header Fokus Ujian -->
+  <header class="exam-topbar">
+    <div class="exam-brand-area">
+      <div class="sidebar-logo"><i class="ri-shield-star-fill"></i></div>
+      <div>
+        <h2 id="examTitleHeader">E-EXAM SMKN 1 JONGGAT</h2>
+        <span id="studentInfoHeader">Memuat identitas peserta...</span>
+      </div>
+    </div>
+
+    <div class="exam-status-strip">
+      <div class="violation-pill" id="autoSaveStatusBadge" style="border-color: #10B981; color: #A7F3D0;">
+        <i class="ri-cloud-line"></i> Tersimpan Otomatis
+      </div>
+      <div class="violation-pill" id="violationCounterBadge">
+        <i class="ri-shield-check-line"></i> Pelanggaran: <strong id="violationCountText">0</strong>/3
+      </div>
+      <div class="timer-box" id="examTimerBox">
+        <i class="ri-timer-line"></i>
+        <span id="examTimerDisplay">00:00:00</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Area Pengerjaan Soal & Navigasi -->
+  <main class="exam-workspace">
+    <section class="question-stage-card">
+      <div class="question-meta-bar">
+        <span class="question-number-tag" id="questionNumberBadge">SOAL NO. 1</span>
+        <span class="badge badge-blue" id="questionTypeBadge">Pilihan Ganda</span>
+      </div>
+
+      <div class="question-prompt-text" id="questionTextDisplay" style="white-space: pre-line;">
+        Memuat butir soal ujian dari server...
+      </div>
+
+      <img id="questionImageDisplay" class="question-media-img hidden" alt="Gambar Soal" />
+
+      <div class="options-stack" id="answerOptionsContainer"></div>
+
+      <div class="question-nav-footer">
+        <button type="button" class="btn btn-outline" id="btnPrevQuestion">
+          <i class="ri-arrow-left-line"></i> Sebelumnya
+        </button>
+
+        <button type="button" class="btn btn-flag" id="btnFlagQuestion">
+          <i class="ri-flag-2-line"></i> Ragu-Ragu
+        </button>
+
+        <button type="button" class="btn btn-primary" id="btnNextQuestion">
+          Berikutnya <i class="ri-arrow-right-line"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- Panel Nomor Navigasi Soal -->
+    <aside class="nav-panel-card">
+      <h3><i class="ri-apps-2-line"></i> Navigasi Nomor Soal</h3>
+      <div class="question-number-grid" id="questionNavGrid"></div>
+
+      <div class="nav-legend">
+        <div><span class="legend-dot" style="background: #2563EB;"></span>Sudah Dijawab</div>
+        <div><span class="legend-dot" style="background: #F59E0B;"></span>Ragu-ragu</div>
+        <div><span class="legend-dot" style="background: #FFFFFF; border: 1px solid #CBD5E1;"></span>Belum Dijawab</div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-block" id="btnFinishExam" style="background: #059669;">
+        <i class="ri-checkbox-circle-line"></i> Selesai &amp; Kumpulkan
+      </button>
+    </aside>
+  </main>
+
+  <footer class="app-footer">
+    <div><strong>E-EXAM SMKN 1 JONGGAT</strong> — Jawaban tersimpan otomatis ke Cloud Firestore</div>
+    <div>Dikembangkan oleh <strong>Sahroni</strong></div>
+  </footer>
+
+  <!-- Modal Peringatan Anti-Cheating -->
+  <div class="modal-backdrop" id="violationModal">
+    <div class="modal-box">
+      <div class="modal-header" style="background: #B91C1C;">
+        <h3><i class="ri-alarm-warning-fill"></i> Peringatan Sistem Pengawas Ujian</h3>
+      </div>
+      <div class="modal-body">
+        <p id="violationModalMessage" style="font-size: 14.5px; color: var(--navy-900); font-weight: 600; line-height: 1.6;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="btnAcknowledgeViolation">Saya Mengerti &amp; Lanjutkan Ujian</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Mengakhiri Ujian -->
+  <div class="modal-backdrop" id="finishConfirmModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Konfirmasi Pengumpulan Ujian</h3>
+        <button type="button" class="modal-close-btn" id="btnCancelFinish">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 14.5px; color: var(--navy-900); margin-bottom: 12px;">
+          Apakah Anda yakin ingin mengakhiri dan mengumpulkan seluruh jawaban ujian sekarang?
+        </p>
+        <div class="alert-box alert-info" id="unansweredSummaryAlert" style="margin-bottom: 0;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnCancelFinishFooter">Periksa Kembali</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmSubmitExam">Ya, Kumpulkan Sekarang</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/exam-runner.js"></script>
+  <script type="module" src="assets/js/anti-cheat.js"></script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manajemen Kelas — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <div id="headerMount"></div>
+
+      <main class="content-body">
+        <section class="card-panel">
+          <div class="toolbar-row">
+            <div class="filter-group">
+              <select id="filterTingkatKelas" class="form-control" style="width: 190px;">
+                <option value="all">Semua Tingkat (X, XI, XII)</option>
+                <option value="X">Tingkat X</option>
+                <option value="XI">Tingkat XI</option>
+                <option value="XII">Tingkat XII</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnOpenClassModal">
+              <i class="ri-add-circle-line"></i> + Tambah Kelas / Rombel
+            </button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Kelas</th>
+                  <th>Tingkat</th>
+                  <th>Kompetensi Keahlian / Jurusan</th>
+                  <th>Rombel</th>
+                  <th>Tahun Ajaran</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="classesTableBody">
+                <tr>
+                  <td colspan="6" style="text-align: center; padding: 24px;">
+                    Memuat data kelas dari Firebase Firestore...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <div id="footerMount"></div>
+    </div>
+  </div>
+
+  <!-- Modal Tambah / Edit Kelas -->
+  <div class="modal-backdrop" id="classModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="classModalTitle">Tambah Kelas &amp; Rombel</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="classModal">&times;</button>
+      </div>
+      <form id="classForm">
+        <div class="modal-body">
+          <input type="hidden" id="editClassId" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="classTingkat">Tingkat Kelas</label>
+              <select id="classTingkat" class="form-control" required>
+                <option value="X">Kelas X</option>
+                <option value="XI">Kelas XI</option>
+                <option value="XII">Kelas XII</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="classRombel">Rombel (Contoh: 1, 2, A, B)</label>
+              <input type="text" id="classRombel" class="form-control" placeholder="1" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="classJurusan">Kompetensi Keahlian / Jurusan</label>
+            <input type="text" id="classJurusan" class="form-control" placeholder="Contoh: Desain Komunikasi Visual (DKV)" required />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="classNama">Nama Kelas Lengkap</label>
+              <input type="text" id="classNama" class="form-control" placeholder="Contoh: X DKV 1" required />
+            </div>
+            <div class="form-group">
+              <label for="classTahunAjaran">Tahun Ajaran</label>
+              <input type="text" id="classTahunAjaran" class="form-control" placeholder="2026/2027" required />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="classModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Kelas</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/master-data.js"></script>
+  <script type="module">
+    import { initAppShell, openModal, closeModal } from "./assets/js/ui-layout.js";
+    initAppShell({
+      pageTitle: "Manajemen Kelas & Jurusan",
+      pageSubtitle: "Pengaturan Tingkat Kelas X, XI, XII dan Rombongan Belajar",
+      allowedRoles: ["admin"]
+    });
+
+    document.getElementById("btnOpenClassModal").addEventListener("click", () => openModal("classModal"));
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+  </script>
+</body>
+</html>

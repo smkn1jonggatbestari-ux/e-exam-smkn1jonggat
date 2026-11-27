@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Guru — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <div id="headerMount"></div>
+
+      <main class="content-body">
+        <section class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">Bank Soal Saya</span>
+              <h3 class="stat-value" id="guruStatBankSoal">0</h3>
+              <small class="stat-sub">Paket Bank Soal Terdaftar</small>
+            </div>
+            <div class="stat-icon-box"><i class="ri-database-2-line"></i></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">Total Butir Soal</span>
+              <h3 class="stat-value" id="guruStatTotalButir">0</h3>
+              <small class="stat-sub">PG, Kompleks, B/S, Isian &amp; Esai</small>
+            </div>
+            <div class="stat-icon-box"><i class="ri-questionnaire-line"></i></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">Ujian Dikelola</span>
+              <h3 class="stat-value" id="guruStatUjian">0</h3>
+              <small class="stat-sub">Jadwal Ujian Aktif &amp; Selesai</small>
+            </div>
+            <div class="stat-icon-box"><i class="ri-timer-flash-line"></i></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">Perlu Koreksi Esai</span>
+              <h3 class="stat-value" id="guruStatPerluKoreksi">0</h3>
+              <small class="stat-sub">Lembar Jawaban Menunggu Skor</small>
+            </div>
+            <div class="stat-icon-box"><i class="ri-edit-2-line"></i></div>
+          </div>
+        </section>
+
+        <section class="card-panel">
+          <div class="card-header">
+            <h3><i class="ri-task-line"></i> Antrean Koreksi Jawaban Esai Siswa</h3>
+            <a href="laporan.html" class="btn btn-primary btn-sm">Buka Halaman Koreksi &amp; Nilai</a>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Siswa</th>
+                  <th>Kelas</th>
+                  <th>Mata Pelajaran</th>
+                  <th>Nama Ujian</th>
+                  <th>Status Koreksi</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="essayQueueTableBody">
+                <tr>
+                  <td colspan="6" style="text-align: center; padding: 24px;">
+                    Memuat data antrean koreksi dari Firebase Firestore...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card-panel">
+          <div class="card-header">
+            <h3><i class="ri-calendar-event-line"></i> Daftar Ujian Mata Pelajaran Saya</h3>
+            <a href="ujian.html" class="btn btn-outline btn-sm">+ Buat Paket Ujian</a>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Judul Ujian</th>
+                  <th>Mata Pelajaran</th>
+                  <th>Kelas Target</th>
+                  <th>Durasi</th>
+                  <th>Token</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="guruActiveExamsTableBody">
+                <tr>
+                  <td colspan="6" style="text-align: center; padding: 24px;">
+                    Memuat daftar ujian dari Firebase Firestore...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <div id="footerMount"></div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/exam-manager.js"></script>
+  <script type="module">
+    import { initAppShell } from "./assets/js/ui-layout.js";
+    initAppShell({
+      pageTitle: "Dashboard Guru",
+      pageSubtitle: "Kelola Bank Soal, Pelaksanaan Ujian & Penilaian Peserta Didik",
+      allowedRoles: ["guru", "admin"]
+    });
+  </script>
+</body>
+</html>

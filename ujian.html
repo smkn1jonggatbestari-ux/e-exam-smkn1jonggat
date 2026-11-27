@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manajemen Ujian — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <div id="headerMount"></div>
+
+      <main class="content-body">
+        <section class="card-panel">
+          <div class="toolbar-row">
+            <div class="filter-group">
+              <select id="filterExamStatus" class="form-control" style="width: 190px;">
+                <option value="all">Semua Status Ujian</option>
+                <option value="aktif">Aktif / Berlangsung</option>
+                <option value="draft">Draft</option>
+                <option value="selesai">Selesai</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnOpenExamModal">
+              <i class="ri-add-box-line"></i> + Buat Paket Ujian Baru
+            </button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Ujian</th>
+                  <th>Mata Pelajaran</th>
+                  <th>Kelas Target</th>
+                  <th>Jadwal Pelaksanaan</th>
+                  <th>Durasi &amp; Token</th>
+                  <th>Status</th>
+                  <th>Aksi &amp; Pantau</th>
+                </tr>
+              </thead>
+              <tbody id="examsTableBody">
+                <tr>
+                  <td colspan="7" style="text-align: center; padding: 24px;">
+                    Memuat daftar paket ujian dari Firebase Firestore...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <div id="footerMount"></div>
+    </div>
+  </div>
+
+  <!-- Modal Pembuatan Paket Ujian -->
+  <div class="modal-backdrop" id="examModal">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <h3 id="examModalTitle">Konfigurasi Paket Ujian Baru</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="examModal">&times;</button>
+      </div>
+      <form id="examForm">
+        <div class="modal-body">
+          <input type="hidden" id="editExamId" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="examJudul">Nama / Judul Ujian</label>
+              <input type="text" id="examJudul" class="form-control" placeholder="Contoh: Penilaian Akhir Semester (PAS) Ganjil" required />
+            </div>
+            <div class="form-group">
+              <label for="examSubjectId">Mata Pelajaran</label>
+              <select id="examSubjectId" class="form-control" required></select>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="examBankId">Pilih Sumber Bank Soal</label>
+              <select id="examBankId" class="form-control" required></select>
+            </div>
+            <div class="form-group">
+              <label for="examClassIds">Kelas Peserta Ujian (Tahan Ctrl untuk pilih banyak)</label>
+              <select id="examClassIds" class="form-control" multiple size="3" required></select>
+            </div>
+          </div>
+
+          <!-- Daftar Butir Soal dari Bank Soal Terpilih -->
+          <div class="form-group">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label style="margin-bottom:0;">Pilih Butir Soal yang Diujikan</label>
+              <button type="button" class="btn btn-outline btn-sm" id="btnSelectAllBankQuestions">Pilih / Batal Semua</button>
+            </div>
+            <div id="examQuestionChecklist" style="max-height:160px;overflow-y:auto;border:1px solid #CBD5E1;border-radius:8px;padding:8px;background:#F8FAFC;"></div>
+          </div>
+
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="examMulai">Waktu Mulai</label>
+              <input type="datetime-local" id="examMulai" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label for="examSelesai">Waktu Selesai</label>
+              <input type="datetime-local" id="examSelesai" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label for="examDurasi">Durasi (Menit)</label>
+              <input type="number" id="examDurasi" class="form-control" value="90" min="5" required />
+            </div>
+          </div>
+
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="examToken">Token Ujian (6 Karakter)</label>
+              <input type="text" id="examToken" class="form-control" placeholder="Otomatis / Ketik" maxlength="8" style="text-transform: uppercase;" />
+            </div>
+            <div class="form-group">
+              <label for="examKebijakan">Tindakan Anti-Contek</label>
+              <select id="examKebijakan" class="form-control">
+                <option value="peringatan_tandai">Peringatan 3x &amp; Tandai Ujian</option>
+                <option value="catat">Hanya Catat Log Pelanggaran</option>
+                <option value="kunci_sesi">Kunci Sesi Setelah 3x Pelanggaran</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="examStatus">Status Publikasi Ujian</label>
+              <select id="examStatus" class="form-control">
+                <option value="aktif">Aktif (Tampil di Siswa)</option>
+                <option value="draft">Draft (Sembunyikan)</option>
+                <option value="selesai">Selesai</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 18px; padding-top: 6px;">
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;">
+              <input type="checkbox" id="examPakaiToken" checked /> Wajibkan Token Ujian
+            </label>
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;">
+              <input type="checkbox" id="examAcakSoal" checked /> Acak Urutan Soal
+            </label>
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;">
+              <input type="checkbox" id="examAcakOpsi" checked /> Acak Pilihan Jawaban
+            </label>
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;">
+              <input type="checkbox" id="examTampilkanNilai" /> Publikasikan Nilai ke Siswa
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="examModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Paket Ujian</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Monitoring Sesi Ujian Peserta -->
+  <div class="modal-backdrop" id="monitoringModal">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <h3>Monitoring Sesi Peserta Ujian Real-Time</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="monitoringModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Nama Peserta</th>
+                <th>Waktu Mulai</th>
+                <th>Status Sesi</th>
+                <th>Pelanggaran</th>
+                <th>Aksi Pengawas</th>
+              </tr>
+            </thead>
+            <tbody id="monitoringTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal="monitoringModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/exam-manager.js"></script>
+  <script type="module">
+    import { initAppShell, openModal, closeModal } from "./assets/js/ui-layout.js";
+    initAppShell({
+      pageTitle: "Manajemen & Jadwal Ujian",
+      pageSubtitle: "Pengaturan Paket Ujian, Token, Pengacakan & Monitoring Sesi",
+      allowedRoles: ["admin", "guru"]
+    });
+
+    document.getElementById("btnOpenExamModal").addEventListener("click", () => openModal("examModal"));
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hasil Ujian Saya — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/exam.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <div id="headerMount"></div>
+
+      <main class="content-body">
+        <div class="alert-box alert-info no-print">
+          <i class="ri-eye-line"></i>
+          <span>Nilai ujian ditampilkan apabila Guru atau Administrator telah mengaktifkan publikasi hasil pada ujian terkait.</span>
+        </div>
+
+        <section class="card-panel">
+          <div class="card-header">
+            <h3><i class="ri-award-line"></i> Riwayat &amp; Nilai Ujian Peserta Didik — SMKN 1 Jonggat</h3>
+            <button type="button" class="btn btn-outline btn-sm no-print" onclick="window.print()">
+              <i class="ri-printer-line"></i> Cetak Kartu Hasil
+            </button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mata Pelajaran</th>
+                  <th>Nama Ujian</th>
+                  <th>Tanggal Ujian</th>
+                  <th>Benar / Salah</th>
+                  <th>Status Koreksi</th>
+                  <th>Nilai Akhir</th>
+                </tr>
+              </thead>
+              <tbody id="studentResultsTableBody">
+                <tr>
+                  <td colspan="6" style="text-align: center; padding: 24px;">
+                    Memuat data hasil ujian dari Firebase Firestore...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <div id="footerMount"></div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/reports.js"></script>
+  <script type="module">
+    import { initAppShell } from "./assets/js/ui-layout.js";
+    initAppShell({
+      pageTitle: "Hasil Ujian Saya",
+      pageSubtitle: "Rekapitulasi Nilai Evaluasi Pembelajaran SMKN 1 Jonggat",
+      allowedRoles: ["siswa"]
+    });
+  </script>
+</body>
+</html>

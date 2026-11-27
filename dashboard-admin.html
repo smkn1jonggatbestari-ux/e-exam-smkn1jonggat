@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Admin — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <div id="headerMount"></div>
+
+      <main class="content-body">
+        <section class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">Total Peserta Didik</span>
+              <h3 class="stat-value" id="statTotalSiswa">0</h3>
+              <small class="stat-sub">Kelas X, XI &amp; XII</small>
+            </div>
+            <div class="stat-icon-box"><i class="ri-user-star-line"></i></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">Tenaga Pendidik (Guru)</span>
+              <h3 class="stat-value" id="statTotalGuru">0</h3>
+              <small class="stat-sub">Seluruh Kompetensi Keahlian</small>
+            </div>
+            <div class="stat-icon-box"><i class="ri-user-voice-line"></i></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">Koleksi Butir Soal</span>
+              <h3 class="stat-value" id="statTotalSoal">0</h3>
+              <small class="stat-sub">Tersimpan di Cloud Firestore</small>
+            </div>
+            <div class="stat-icon-box"><i class="ri-file-list-3-line"></i></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-info">
+              <span class="stat-label">Paket Ujian Aktif</span>
+              <h3 class="stat-value" id="statUjianAktif">0</h3>
+              <small class="stat-sub">Siap / Sedang Berlangsung</small>
+            </div>
+            <div class="stat-icon-box"><i class="ri-pulse-line"></i></div>
+          </div>
+        </section>
+
+        <section class="dashboard-split-grid">
+          <div class="card-panel" style="margin-bottom: 0;">
+            <div class="card-header">
+              <h3><i class="ri-bar-chart-grouped-line"></i> Distribusi Peserta per Tingkat Kelas</h3>
+              <a href="kelas.html" class="btn btn-outline btn-sm">Kelola Kelas</a>
+            </div>
+            <div class="bar-visual-list" id="classDistributionBars">
+              <div class="bar-visual-item">
+                <label><span>Kelas X (Semua Jurusan)</span><span id="countKelasX">0 Siswa</span></label>
+                <div class="progress-track"><div class="progress-fill" id="barKelasX" style="width: 0%;"></div></div>
+              </div>
+              <div class="bar-visual-item">
+                <label><span>Kelas XI (Semua Jurusan)</span><span id="countKelasXI">0 Siswa</span></label>
+                <div class="progress-track"><div class="progress-fill" id="barKelasXI" style="width: 0%;"></div></div>
+              </div>
+              <div class="bar-visual-item">
+                <label><span>Kelas XII (Semua Jurusan)</span><span id="countKelasXII">0 Siswa</span></label>
+                <div class="progress-track"><div class="progress-fill" id="barKelasXII" style="width: 0%;"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-panel" style="margin-bottom: 0;">
+            <div class="card-header">
+              <h3><i class="ri-flashlight-line"></i> Tindakan Cepat Administrator</h3>
+            </div>
+            <div style="display: grid; gap: 10px;">
+              <a href="pengguna.html" class="btn btn-primary" style="justify-content: flex-start;">
+                <i class="ri-user-add-line"></i> Tambah / Impor Akun Guru &amp; Siswa (CSV)
+              </a>
+              <a href="mapel.html" class="btn btn-outline" style="justify-content: flex-start;">
+                <i class="ri-book-mark-line"></i> Kelola Daftar Mata Pelajaran
+              </a>
+              <a href="ujian.html" class="btn btn-outline" style="justify-content: flex-start;">
+                <i class="ri-calendar-check-line"></i> Buat &amp; Jadwalkan Ujian Baru
+              </a>
+              <a href="laporan.html" class="btn btn-outline" style="justify-content: flex-start;">
+                <i class="ri-download-cloud-2-line"></i> Unduh Rekap Nilai Excel / CSV
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section class="card-panel">
+          <div class="card-header">
+            <h3><i class="ri-alarm-warning-line"></i> Catatan Aktivitas Pelanggaran Ujian Terbaru</h3>
+            <a href="ujian.html" class="btn btn-outline btn-sm">Pantau Semua Sesi</a>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Waktu Kejadian</th>
+                  <th>Nama Siswa</th>
+                  <th>Ujian</th>
+                  <th>Jenis Pelanggaran</th>
+                  <th>Pelanggaran Ke</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="recentViolationsTableBody">
+                <tr>
+                  <td colspan="6" style="text-align: center; padding: 24px;">
+                    Memuat catatan aktivitas dari Firebase Firestore...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <div id="footerMount"></div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/master-data.js"></script>
+  <script type="module">
+    import { initAppShell } from "./assets/js/ui-layout.js";
+    initAppShell({
+      pageTitle: "Dashboard Administrator",
+      pageSubtitle: "Pusat Kendali Sistem Ujian Online SMKN 1 Jonggat",
+      allowedRoles: ["admin"]
+    });
+  </script>
+</body>
+</html>

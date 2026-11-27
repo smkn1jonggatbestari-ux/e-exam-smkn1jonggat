@@ -1,0 +1,572 @@
+// ==========================================================================
+// E-EXAM SMKN 1 JONGGAT - QUESTION BANK & PROTECTED ANSWER KEY MODULE
+// Dikembangkan oleh Sahroni
+// ==========================================================================
+
+import { db } from "./firebase-config.js";
+import { openModal, closeModal } from "./ui-layout.js";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  addDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  increment,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+let currentUser = null;
+let cachedSubjects = [];
+let cachedBanks = [];
+let activeBank = null;
+let activeBankQuestions = [];
+
+document.addEventListener("app:userReady", async (e) => {
+  currentUser = e.detail;
+  const page = window.location.pathname.split("/").pop();
+  if (page === "bank-soal.html") {
+    await initBankSoalPage();
+  }
+});
+
+async function initBankSoalPage() {
+  // 1. Muat daftar mata pelajaran
+  const subSnap = await getDocs(collection(db, "subjects"));
+  cachedSubjects = [];
+  subSnap.forEach((d) => cachedSubjects.push({ id: d.id, ...d.data() }));
+  cachedSubjects.sort((a, b) => (a.namaMapel || "").localeCompare(b.namaMapel || ""));
+
+  const filterMapel = document.getElementById("filterBankMapel");
+  const bankSubjectSelect = document.getElementById("bankSubjectId");
+
+  const subjectOptionsHtml = cachedSubjects
+    .map((s) => `<option value="${s.id}">${escapeHtml(s.kodeMapel)} — ${escapeHtml(s.namaMapel)}</option>`)
+    .join("");
+
+  filterMapel.innerHTML = `<option value="all">Semua Mata Pelajaran</option>` + subjectOptionsHtml;
+  bankSubjectSelect.innerHTML =
+    `<option value="">-- Pilih Mata Pelajaran --</option>` + subjectOptionsHtml;
+
+  filterMapel.addEventListener("change", renderBanksGrid);
+
+  // 2. Simpan Wadah Bank Soal Baru
+  document.getElementById("bankForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const judulBank = document.getElementById("bankJudul").value.trim();
+    const subjectId = document.getElementById("bankSubjectId").value;
+    const tingkat = document.getElementById("bankTingkat").value;
+
+    if (!subjectId) {
+      alert("Pilih mata pelajaran terlebih dahulu.");
+      return;
+    }
+
+    try {
+      await addDoc(collection(db, "question_banks"), {
+        judulBank,
+        subjectId,
+        tingkat,
+        createdBy: currentUser.uid,
+        creatorName: currentUser.namaLengkap || "",
+        jumlahSoal: 0,
+        createdAt: serverTimestamp()
+      });
+      document.getElementById("bankForm").reset();
+      closeModal("bankModal");
+      await loadQuestionBanks();
+    } catch (err) {
+      alert("Gagal membuat bank soal: " + err.message);
+    }
+  });
+
+  // 3. Tutup Detail Bank Soal
+  document.getElementById("btnCloseBankDetail").addEventListener("click", () => {
+    activeBank = null;
+    document.getElementById("selectedBankSection").classList.add("hidden");
+  });
+
+  // 4. Tombol Buka Modal Tambah Butir Soal Baru
+  document.getElementById("btnOpenQuestionModal").addEventListener("click", () => {
+    if (!activeBank) return;
+    resetQuestionForm();
+  });
+
+  // 5. Simpan Butir Soal (Memisahkan Data Publik & Kunci Jawaban Terproteksi)
+  document.getElementById("questionForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!activeBank) return;
+
+    const editId = document.getElementById("editQuestionId").value;
+    const tipeSoal = document.getElementById("qTypeSelect").value;
+    const bobot = parseFloat(document.getElementById("qBobot").value) || 1;
+    const pertanyaan = document.getElementById("qPertanyaan").value.trim();
+    const gambarUrl = document.getElementById("qGambarUrl").value.trim() || null;
+    const pembahasan = document.getElementById("qPembahasan").value.trim();
+
+    let pilihan = [];
+    let kunciJawaban = null;
+    let variasiIsian = [];
+
+    if (tipeSoal === "pg" || tipeSoal === "pg_kompleks") {
+      const letters = ["A", "B", "C", "D", "E"];
+      letters.forEach((ltr) => {
+        const teks = document.getElementById(`opt${ltr}`).value.trim();
+        if (teks) {
+          pilihan.push({ id: ltr, teks });
+        }
+      });
+
+      if (pilihan.length < 2) {
+        alert("Minimal harus mengisi 2 pilihan jawaban.");
+        return;
+      }
+
+      const checkedBoxes = Array.from(document.querySelectorAll(".key-check:checked")).map(
+        (cb) => cb.value
+      );
+      const validChecked = checkedBoxes.filter((k) => pilihan.some((p) => p.id === k));
+
+      if (tipeSoal === "pg" && validChecked.length !== 1) {
+        alert("Untuk Pilihan Ganda biasa, centang tepat 1 kunci jawaban yang benar.");
+        return;
+      }
+      if (tipeSoal === "pg_kompleks" && validChecked.length < 1) {
+        alert("Untuk Pilihan Ganda Kompleks, centang minimal 1 kunci jawaban yang benar.");
+        return;
+      }
+
+      kunciJawaban = tipeSoal === "pg" ? validChecked[0] : validChecked;
+    } else if (tipeSoal === "benar_salah") {
+      pilihan = [
+        { id: "BENAR", teks: "BENAR" },
+        { id: "SALAH", teks: "SALAH" }
+      ];
+      kunciJawaban = document.getElementById("qKunciBs").value;
+    } else if (tipeSoal === "isian_singkat") {
+      const rawIsian = document.getElementById("qKunciIsian").value.trim();
+      if (!rawIsian) {
+        alert("Masukkan kunci jawaban untuk soal Isian Singkat.");
+        return;
+      }
+      variasiIsian = rawIsian
+        .split(",")
+        .map((v) => v.trim().toLowerCase())
+        .filter((v) => v.length > 0);
+      kunciJawaban = variasiIsian[0];
+    } else if (tipeSoal === "esai") {
+      kunciJawaban = null;
+    }
+
+    // Data Soal Publik (TANPA KUNCI JAWABAN & TANPA PEMBAHASAN)
+    const publicQuestionData = {
+      bankId: activeBank.id,
+      subjectId: activeBank.subjectId,
+      tipeSoal,
+      pertanyaan,
+      gambarUrl,
+      pilihan,
+      bobot,
+      createdBy: currentUser.uid,
+      updatedAt: serverTimestamp()
+    };
+
+    // Data Kunci Jawaban Terproteksi (HANYA BISA DIBACA GURU/ADMIN/SERVER)
+    const privateAnswerData = {
+      kunciJawaban,
+      variasiIsian,
+      pembahasan,
+      updatedAt: serverTimestamp()
+    };
+
+    try {
+      if (editId) {
+        await updateDoc(doc(db, "questions", editId), publicQuestionData);
+        await setDoc(doc(db, "questions", editId, "private", "answer_key"), privateAnswerData);
+      } else {
+        const newQuestionRef = await addDoc(collection(db, "questions"), {
+          ...publicQuestionData,
+          createdAt: serverTimestamp()
+        });
+        await setDoc(
+          doc(db, "questions", newQuestionRef.id, "private", "answer_key"),
+          privateAnswerData
+        );
+        await updateDoc(doc(db, "question_banks", activeBank.id), {
+          jumlahSoal: increment(1)
+        });
+      }
+
+      closeModal("questionModal");
+      await loadQuestionBanks();
+      await openBankDetail(activeBank.id);
+    } catch (err) {
+      alert("Gagal menyimpan butir soal: " + err.message);
+    }
+  });
+
+  // 6. Fitur Gunakan Kembali Soal dari Bank Lain
+  const btnOpenReuse = document.getElementById("btnOpenReuseModal");
+  const reuseSelect = document.getElementById("reuseSourceBankSelect");
+  const btnConfirmReuse = document.getElementById("btnConfirmReuseQuestions");
+
+  if (btnOpenReuse && reuseSelect && btnConfirmReuse) {
+    btnOpenReuse.addEventListener("click", () => {
+      if (!activeBank) return;
+      const otherBanks = cachedBanks.filter((b) => b.id !== activeBank.id);
+      reuseSelect.innerHTML =
+        `<option value="">-- Pilih Bank Soal Sumber --</option>` +
+        otherBanks
+          .map((b) => `<option value="${b.id}">${escapeHtml(b.judulBank)} (${b.jumlahSoal || 0} Soal)</option>`)
+          .join("");
+      document.getElementById("reuseQuestionsList").innerHTML =
+        `<p style="color: var(--text-muted); font-size: 13px;">Pilih bank soal sumber di atas untuk menampilkan daftar soal.</p>`;
+      openModal("reuseQuestionModal");
+    });
+
+    reuseSelect.addEventListener("change", async () => {
+      const sourceId = reuseSelect.value;
+      const container = document.getElementById("reuseQuestionsList");
+      if (!sourceId) {
+        container.innerHTML = "";
+        return;
+      }
+      container.innerHTML = `<p style="font-size: 13px;">Memuat soal dari bank sumber...</p>`;
+      const qSnap = await getDocs(query(collection(db, "questions"), where("bankId", "==", sourceId)));
+      if (qSnap.empty) {
+        container.innerHTML = `<p style="font-size: 13px; color: var(--text-muted);">Bank soal ini belum memiliki butir soal.</p>`;
+        return;
+      }
+
+      let html = "";
+      qSnap.forEach((d) => {
+        const q = d.data();
+        html += `
+          <label style="display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer;">
+            <input type="checkbox" class="reuse-q-check" value="${d.id}" style="margin-top: 4px;" />
+            <div>
+              <span class="badge badge-blue">${formatQuestionType(q.tipeSoal)}</span>
+              <span class="badge badge-navy">Bobot: ${q.bobot}</span>
+              <p style="font-size: 13.5px; margin-top: 6px; color: var(--text-primary);">${escapeHtml(q.pertanyaan)}</p>
+            </div>
+          </label>`;
+      });
+      container.innerHTML = html;
+    });
+
+    btnConfirmReuse.addEventListener("click", async () => {
+      const selectedIds = Array.from(document.querySelectorAll(".reuse-q-check:checked")).map(
+        (cb) => cb.value
+      );
+      if (selectedIds.length === 0) {
+        alert("Pilih minimal satu soal untuk disalin.");
+        return;
+      }
+
+      btnConfirmReuse.disabled = true;
+      btnConfirmReuse.textContent = "Menyalin Soal...";
+
+      try {
+        for (const oldQId of selectedIds) {
+          const oldQSnap = await getDoc(doc(db, "questions", oldQId));
+          const oldKeySnap = await getDoc(doc(db, "questions", oldQId, "private", "answer_key"));
+          if (!oldQSnap.exists()) continue;
+
+          const qData = oldQSnap.data();
+          const newQRef = await addDoc(collection(db, "questions"), {
+            bankId: activeBank.id,
+            subjectId: activeBank.subjectId,
+            tipeSoal: qData.tipeSoal,
+            pertanyaan: qData.pertanyaan,
+            gambarUrl: qData.gambarUrl || null,
+            pilihan: qData.pilihan || [],
+            bobot: qData.bobot || 1,
+            createdBy: currentUser.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+
+          const keyData = oldKeySnap.exists()
+            ? oldKeySnap.data()
+            : { kunciJawaban: null, variasiIsian: [], pembahasan: "" };
+
+          await setDoc(doc(db, "questions", newQRef.id, "private", "answer_key"), {
+            kunciJawaban: keyData.kunciJawaban ?? null,
+            variasiIsian: keyData.variasiIsian || [],
+            pembahasan: keyData.pembahasan || "",
+            updatedAt: serverTimestamp()
+          });
+        }
+
+        await updateDoc(doc(db, "question_banks", activeBank.id), {
+          jumlahSoal: increment(selectedIds.length)
+        });
+
+        closeModal("reuseQuestionModal");
+        await loadQuestionBanks();
+        await openBankDetail(activeBank.id);
+      } catch (err) {
+        alert("Gagal menyalin soal: " + err.message);
+      } finally {
+        btnConfirmReuse.disabled = false;
+        btnConfirmReuse.textContent = "Salin Soal Terpilih ke Bank Ini";
+      }
+    });
+  }
+
+  await loadQuestionBanks();
+}
+
+async function loadQuestionBanks() {
+  let qRef = collection(db, "question_banks");
+  if (currentUser.role === "guru") {
+    qRef = query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid));
+  }
+
+  const snap = await getDocs(qRef);
+  cachedBanks = [];
+  snap.forEach((d) => cachedBanks.push({ id: d.id, ...d.data() }));
+  renderBanksGrid();
+}
+
+function renderBanksGrid() {
+  const grid = document.getElementById("questionBanksGrid");
+  const filterMapel = document.getElementById("filterBankMapel").value;
+
+  const subjectMap = {};
+  cachedSubjects.forEach((s) => (subjectMap[s.id] = s.namaMapel));
+
+  const filtered = cachedBanks.filter(
+    (b) => filterMapel === "all" || b.subjectId === filterMapel
+  );
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="alert-box alert-info" style="grid-column: 1 / -1; margin-bottom: 0;">
+        <i class="ri-folder-info-line"></i>
+        <span>Belum ada Bank Soal pada filter ini. Klik "+ Buat Bank Soal Baru" untuk memulai.</span>
+      </div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered
+    .map((b) => {
+      const mapelName = subjectMap[b.subjectId] || "Mata Pelajaran";
+      return `
+        <div class="item-card">
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+              <span class="badge badge-blue">${escapeHtml(mapelName)}</span>
+              <span class="badge badge-navy">Kelas ${escapeHtml(b.tingkat)}</span>
+            </div>
+            <h4>${escapeHtml(b.judulBank)}</h4>
+            <div class="item-card-meta">
+              <div><i class="ri-file-list-2-line"></i> Jumlah Butir Soal: <strong>${b.jumlahSoal || 0} Soal</strong></div>
+              <div><i class="ri-user-line"></i> Penyusun: ${escapeHtml(b.creatorName || "-")}</div>
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-primary btn-sm" style="flex: 1;" onclick="window.openBankQuestions('${b.id}')">
+              <i class="ri-edit-box-line"></i> Kelola Butir Soal
+            </button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.deleteBankItem('${b.id}', '${escapeHtml(b.judulBank)}')">
+              <i class="ri-delete-bin-line"></i>
+            </button>
+          </div>
+        </div>`;
+    })
+    .join("");
+}
+
+window.openBankQuestions = async (bankId) => {
+  await openBankDetail(bankId);
+};
+
+async function openBankDetail(bankId) {
+  const bank = cachedBanks.find((b) => b.id === bankId);
+  if (!bank) return;
+  activeBank = bank;
+
+  const section = document.getElementById("selectedBankSection");
+  const titleEl = document.getElementById("selectedBankTitle");
+  const listContainer = document.getElementById("questionsListContainer");
+
+  titleEl.textContent = `${bank.judulBank} (Kelas ${bank.tingkat})`;
+  section.classList.remove("hidden");
+  listContainer.innerHTML = `<div class="alert-box alert-info">Memuat butir soal &amp; kunci terproteksi...</div>`;
+  section.scrollIntoView({ behavior: "smooth" });
+
+  const qSnap = await getDocs(query(collection(db, "questions"), where("bankId", "==", bankId)));
+  activeBankQuestions = [];
+
+  for (const d of qSnap.docs) {
+    const keySnap = await getDoc(doc(db, "questions", d.id, "private", "answer_key"));
+    activeBankQuestions.push({
+      id: d.id,
+      ...d.data(),
+      privateData: keySnap.exists() ? keySnap.data() : {}
+    });
+  }
+
+  if (activeBankQuestions.length === 0) {
+    listContainer.innerHTML = `
+      <div class="alert-box alert-info" style="margin-bottom: 0;">
+        <i class="ri-information-line"></i>
+        <span>Bank soal ini masih kosong. Klik "+ Tambah Butir Soal" atau salin dari bank soal lain.</span>
+      </div>`;
+    return;
+  }
+
+  listContainer.innerHTML = activeBankQuestions
+    .map((q, idx) => {
+      const keyVal = q.privateData?.kunciJawaban;
+      const keyDisplay = Array.isArray(keyVal) ? keyVal.join(", ") : keyVal || "Koreksi Manual Guru";
+      const optionsHtml =
+        (q.tipeSoal === "pg" || q.tipeSoal === "pg_kompleks") && Array.isArray(q.pilihan)
+          ? `<div style="display: grid; gap: 4px; margin: 10px 0; padding-left: 10px;">
+              ${q.pilihan
+                .map((opt) => {
+                  const isCorrect = Array.isArray(keyVal)
+                    ? keyVal.includes(opt.id)
+                    : keyVal === opt.id;
+                  return `<div style="font-size: 13.5px; color: ${isCorrect ? "#047857" : "var(--text-secondary)"}; font-weight: ${isCorrect ? "700" : "400"};">
+                    ${opt.id}. ${escapeHtml(opt.teks)} ${isCorrect ? "✓" : ""}
+                  </div>`;
+                })
+                .join("")}
+            </div>`
+          : "";
+
+      return `
+        <div style="border: 1px solid var(--border-color); border-radius: 12px; padding: 16px; background: #F8FAFC;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+            <div>
+              <span class="badge badge-navy">No. ${idx + 1}</span>
+              <span class="badge badge-blue">${formatQuestionType(q.tipeSoal)}</span>
+              <span class="badge badge-success">Bobot: ${q.bobot}</span>
+            </div>
+            <div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.editQuestionItem('${q.id}')">
+                <i class="ri-edit-line"></i> Edit
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.deleteQuestionItem('${q.id}')">
+                <i class="ri-delete-bin-line"></i> Hapus
+              </button>
+            </div>
+          </div>
+          <p style="font-size: 14.5px; font-weight: 600; color: var(--navy-900); white-space: pre-line;">${escapeHtml(q.pertanyaan)}</p>
+          ${q.gambarUrl ? `<img src="${escapeHtml(q.gambarUrl)}" alt="Lampiran Soal" style="max-height: 180px; border-radius: 8px; margin-top: 8px;" />` : ""}
+          ${optionsHtml}
+          <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed #CBD5E1; font-size: 12.5px; color: #065F46;">
+            <strong><i class="ri-lock-password-line"></i> Kunci Terproteksi:</strong> ${escapeHtml(keyDisplay)}
+            ${q.privateData?.pembahasan ? `<br><span style="color: var(--text-muted);">Pembahasan: ${escapeHtml(q.privateData.pembahasan)}</span>` : ""}
+          </div>
+        </div>`;
+    })
+    .join("");
+}
+
+function resetQuestionForm() {
+  document.getElementById("editQuestionId").value = "";
+  document.getElementById("questionModalTitle").textContent = "Tambah Butir Soal Baru";
+  document.getElementById("questionForm").reset();
+  document.getElementById("qTypeSelect").value = "pg";
+  document.getElementById("qBobot").value = "2";
+  document.querySelectorAll(".key-check").forEach((cb) => (cb.checked = false));
+  document.getElementById("pgOptionsSection").classList.remove("hidden");
+  document.getElementById("bsKeySection").classList.add("hidden");
+  document.getElementById("isianKeySection").classList.add("hidden");
+}
+
+window.editQuestionItem = (qId) => {
+  const q = activeBankQuestions.find((item) => item.id === qId);
+  if (!q) return;
+
+  resetQuestionForm();
+  document.getElementById("editQuestionId").value = q.id;
+  document.getElementById("questionModalTitle").textContent = "Edit Butir Soal";
+  document.getElementById("qTypeSelect").value = q.tipeSoal;
+  document.getElementById("qBobot").value = q.bobot || 1;
+  document.getElementById("qPertanyaan").value = q.pertanyaan || "";
+  document.getElementById("qGambarUrl").value = q.gambarUrl || "";
+  document.getElementById("qPembahasan").value = q.privateData?.pembahasan || "";
+
+  document.getElementById("pgOptionsSection").classList.toggle(
+    "hidden",
+    q.tipeSoal !== "pg" && q.tipeSoal !== "pg_kompleks"
+  );
+  document.getElementById("bsKeySection").classList.toggle("hidden", q.tipeSoal !== "benar_salah");
+  document.getElementById("isianKeySection").classList.toggle("hidden", q.tipeSoal !== "isian_singkat");
+
+  const keyVal = q.privateData?.kunciJawaban;
+
+  if ((q.tipeSoal === "pg" || q.tipeSoal === "pg_kompleks") && Array.isArray(q.pilihan)) {
+    q.pilihan.forEach((opt) => {
+      const inputEl = document.getElementById(`opt${opt.id}`);
+      if (inputEl) inputEl.value = opt.teks;
+    });
+    document.querySelectorAll(".key-check").forEach((cb) => {
+      cb.checked = Array.isArray(keyVal) ? keyVal.includes(cb.value) : keyVal === cb.value;
+    });
+  } else if (q.tipeSoal === "benar_salah") {
+    document.getElementById("qKunciBs").value = keyVal || "BENAR";
+  } else if (q.tipeSoal === "isian_singkat") {
+    const arr = q.privateData?.variasiIsian || [];
+    document.getElementById("qKunciIsian").value = arr.join(", ");
+  }
+
+  openModal("questionModal");
+};
+
+window.deleteQuestionItem = async (qId) => {
+  if (!activeBank) return;
+  if (!confirm("Hapus butir soal ini beserta kunci jawabannya secara permanen?")) return;
+  try {
+    await deleteDoc(doc(db, "questions", qId, "private", "answer_key"));
+    await deleteDoc(doc(db, "questions", qId));
+    await updateDoc(doc(db, "question_banks", activeBank.id), {
+      jumlahSoal: increment(-1)
+    });
+    await loadQuestionBanks();
+    await openBankDetail(activeBank.id);
+  } catch (err) {
+    alert("Gagal menghapus soal: " + err.message);
+  }
+};
+
+window.deleteBankItem = async (bankId, judul) => {
+  if (!confirm(`Hapus wadah bank soal "${judul}"?`)) return;
+  try {
+    await deleteDoc(doc(db, "question_banks", bankId));
+    if (activeBank?.id === bankId) {
+      activeBank = null;
+      document.getElementById("selectedBankSection").classList.add("hidden");
+    }
+    await loadQuestionBanks();
+  } catch (err) {
+    alert("Gagal menghapus bank soal: " + err.message);
+  }
+};
+
+function formatQuestionType(tipe) {
+  const map = {
+    pg: "Pilihan Ganda",
+    pg_kompleks: "PG Kompleks",
+    benar_salah: "Benar / Salah",
+    isian_singkat: "Isian Singkat",
+    esai: "Esai"
+  };
+  return map[tipe] || tipe;
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}

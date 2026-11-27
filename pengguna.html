@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manajemen Pengguna — E-EXAM SMKN 1 JONGGAT</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <div id="sidebarMount"></div>
+
+    <div class="main-area">
+      <div id="headerMount"></div>
+
+      <main class="content-body">
+        <section class="card-panel">
+          <div class="toolbar-row">
+            <div class="filter-group">
+              <select id="filterUserRole" class="form-control" style="width: 180px;">
+                <option value="all">Semua Peran Akun</option>
+                <option value="siswa">Siswa</option>
+                <option value="guru">Guru</option>
+                <option value="admin">Admin</option>
+              </select>
+              <input type="text" id="searchUserInput" class="form-control" placeholder="Cari Nama / NISN / NIP..." style="width: 240px;" />
+            </div>
+
+            <div class="filter-group">
+              <button type="button" class="btn btn-outline" id="btnOpenCsvModal">
+                <i class="ri-file-excel-2-line"></i> Impor Siswa (CSV)
+              </button>
+              <button type="button" class="btn btn-primary" id="btnOpenUserModal">
+                <i class="ri-user-add-line"></i> + Tambah Pengguna
+              </button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>NISN / NIP</th>
+                  <th>Nama Lengkap</th>
+                  <th>Email Login</th>
+                  <th>Peran</th>
+                  <th>Kelas / Mapel</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody">
+                <tr>
+                  <td colspan="7" style="text-align: center; padding: 24px;">
+                    Memuat data pengguna dari Firebase Firestore...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <div id="footerMount"></div>
+    </div>
+  </div>
+
+  <!-- Modal Tambah / Edit Pengguna -->
+  <div class="modal-backdrop" id="userModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="userModalTitle">Tambah Akun Pengguna Baru</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="userModal">&times;</button>
+      </div>
+      <form id="userForm">
+        <div class="modal-body">
+          <input type="hidden" id="editUserUid" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="userRoleSelect">Peran Pengguna</label>
+              <select id="userRoleSelect" class="form-control" required>
+                <option value="siswa">Siswa</option>
+                <option value="guru">Guru</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="userNomorInduk">NISN (Siswa) / NIP (Guru)</label>
+              <input type="text" id="userNomorInduk" class="form-control" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="userNamaLengkap">Nama Lengkap (Beserta Gelar untuk Guru)</label>
+            <input type="text" id="userNamaLengkap" class="form-control" required />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="userEmail">Email Login</label>
+              <input type="email" id="userEmail" class="form-control" placeholder="nama@smkn1jonggat.net" required />
+            </div>
+            <div class="form-group">
+              <label for="userPassword">Kata Sandi Awal (Min. 6 Karakter)</label>
+              <input type="password" id="userPassword" class="form-control" minlength="6" />
+            </div>
+          </div>
+
+          <div class="form-group" id="userClassGroup">
+            <label for="userClassSelect">Kelas Siswa</label>
+            <select id="userClassSelect" class="form-control">
+              <option value="">-- Pilih Kelas --</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="userModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Akun</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Impor CSV Siswa -->
+  <div class="modal-backdrop" id="csvModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Impor Data Siswa Massal (Format CSV)</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="csvModal">&times;</button>
+      </div>
+      <form id="csvForm">
+        <div class="modal-body">
+          <div class="alert-box alert-info">
+            <i class="ri-information-line"></i>
+            <span>Gunakan format kolom CSV: <strong>nisn,nama_lengkap,email,password,nama_kelas</strong></span>
+          </div>
+          <div class="form-group">
+            <button type="button" id="downloadCsvTemplateBtn" class="btn btn-outline btn-sm">
+              <i class="ri-download-line"></i> Unduh Contoh Template CSV
+            </button>
+          </div>
+          <div class="form-group">
+            <label for="csvFileInput">Pilih File CSV (.csv)</label>
+            <input type="file" id="csvFileInput" class="form-control" accept=".csv" required />
+          </div>
+          <div id="csvImportProgress" class="alert-box alert-success hidden"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="csvModal">Tutup</button>
+          <button type="submit" class="btn btn-primary">Mulai Impor CSV</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/master-data.js"></script>
+  <script type="module">
+    import { initAppShell, openModal, closeModal } from "./assets/js/ui-layout.js";
+    initAppShell({
+      pageTitle: "Manajemen Pengguna",
+      pageSubtitle: "Kelola Akun Guru, Peserta Didik & Impor Data Massal",
+      allowedRoles: ["admin"]
+    });
+
+    document.getElementById("btnOpenUserModal").addEventListener("click", () => openModal("userModal"));
+    document.getElementById("btnOpenCsvModal").addEventListener("click", () => openModal("csvModal"));
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+  </script>
+</body>
+</html>
