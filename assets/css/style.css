@@ -1055,4 +1055,29 @@ button, input, select, textarea {
   .form-row-2, .form-row-3 {
     grid-template-columns: 1fr;
   }
+  
+}
+/* Perbaikan Scroll Modal agar formulir panjang bisa digulir naik-turun */
+.modal-backdrop {
+  overflow-y: auto;
+  align-items: flex-start;
+  padding: 24px 16px;
+}
+
+.modal-box {
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+}
+
+.modal-header,
+.modal-footer {
+  flex-shrink: 0;
+}
+
+.modal-body {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  max-height: calc(100vh - 180px);
 }
