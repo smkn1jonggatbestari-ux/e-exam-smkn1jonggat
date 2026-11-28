@@ -33,6 +33,18 @@ function getSecondaryAuth() {
   return getAuth(secondaryApp);
 }
 
+// Pastikan pustaka SheetJS (Excel) tersedia sebelum unduh/baca .xlsx
+async function ensureXlsxReady() {
+  if (typeof window.XLSX !== "undefined") return true;
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+}
+
 let cachedClasses = [];
 let cachedSubjects = [];
 let cachedUsers = [];
@@ -443,7 +455,7 @@ window.deleteSubjectItem = async (id, nama) => {
 };
 
 // ==========================================================================
-// D. MANAJEMEN PENGGUNA (ADMIN, GURU, SISWA & IMPOR CSV)
+// D. MANAJEMEN PENGGUNA (ADMIN, GURU, SISWA & IMPOR EXCEL .XLSX)
 // ==========================================================================
 async function initPenggunaPage() {
   const roleFilter = document.getElementById("filterUserRole");
@@ -453,7 +465,7 @@ async function initPenggunaPage() {
   const userForm = document.getElementById("userForm");
   const btnOpenUser = document.getElementById("btnOpenUserModal");
   const btnDownloadTemplate = document.getElementById("downloadCsvTemplateBtn");
-  const csvForm = document.getElementById("csvForm");
+  const excelForm = document.getElementById("csvForm");
 
   // Muat daftar kelas untuk dropdown pilihan kelas siswa
   const classesSnap = await getDocs(collection(db, "classes"));
@@ -536,97 +548,176 @@ async function initPenggunaPage() {
     }
   });
 
-  // Unduh Template CSV
-  btnDownloadTemplate.addEventListener("click", () => {
-    const sampleClassName = cachedClasses[0]?.namaKelas || "X DKV 1";
-    const csvContent =
-      "nisn,nama_lengkap,email,password,nama_kelas\n" +
-      `0081234567,Lalu Ahmad Fauzan,fauzan@smkn1jonggat.net,siswa123,${sampleClassName}\n` +
-      `0081234568,Baiq Siti Rahmawati,rahmawati@smkn1jonggat.net,siswa123,${sampleClassName}\n`;
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "template_impor_siswa_smkn1jonggat.csv";
-    link.click();
-  });
-
-  // Proses Impor CSV Massal
-  csvForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const file = document.getElementById("csvFileInput").files[0];
-    if (!file) return;
-
-    const progressBox = document.getElementById("csvImportProgress");
-    progressBox.classList.remove("hidden", "alert-danger");
-    progressBox.classList.add("alert-info");
-    progressBox.textContent = "Membaca file CSV dan memproses pendaftaran akun...";
-
-    const text = await file.text();
-    const lines = text
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-
-    if (lines.length < 2) {
-      progressBox.classList.replace("alert-info", "alert-danger");
-      progressBox.textContent = "File CSV kosong atau tidak memiliki baris data.";
-      return;
-    }
-
-    const delimiter = lines[0].includes(";") ? ";" : ",";
-    const secAuth = getSecondaryAuth();
-    let successCount = 0;
-    let failLogs = [];
-
-    for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(delimiter).map((c) => c.trim().replace(/^"|"$/g, ""));
-      if (cols.length < 5) {
-        failLogs.push(`Baris ${i + 1}: Jumlah kolom kurang dari 5.`);
-        continue;
+  // Unduh Template Excel (.xlsx)
+  if (btnDownloadTemplate) {
+    btnDownloadTemplate.addEventListener("click", async () => {
+      const ready = await ensureXlsxReady();
+      if (!ready) {
+        alert("Pustaka Excel gagal dimuat. Periksa koneksi internet Anda lalu coba lagi.");
+        return;
       }
 
-      const [nisn, namaLengkap, email, password, namaKelasInput] = cols;
-      const matchedClass = cachedClasses.find(
-        (c) => (c.namaKelas || "").toLowerCase() === namaKelasInput.toLowerCase()
-      );
+      const sampleClass1 = cachedClasses[0]?.namaKelas || "X DKV 1";
+      const sampleClass2 = cachedClasses[1]?.namaKelas || sampleClass1;
 
-      if (!matchedClass) {
-        failLogs.push(`Baris ${i + 1} (${namaLengkap}): Kelas "${namaKelasInput}" tidak ditemukan.`);
-        continue;
+      const templateRows = [
+        {
+          nisn: "0081234567",
+          nama_lengkap: "Lalu Ahmad Fauzan",
+          email: "fauzan@smkn1jonggat.net",
+          password: "siswa123",
+          nama_kelas: sampleClass1
+        },
+        {
+          nisn: "0081234568",
+          nama_lengkap: "Baiq Siti Rahmawati",
+          email: "rahmawati@smkn1jonggat.net",
+          password: "siswa123",
+          nama_kelas: sampleClass2
+        }
+      ];
+
+      const wb = window.XLSX.utils.book_new();
+      const wsSiswa = window.XLSX.utils.json_to_sheet(templateRows);
+
+      // Atur lebar kolom agar rapi saat dibuka di Microsoft Excel
+      wsSiswa["!cols"] = [
+        { wch: 16 },
+        { wch: 28 },
+        { wch: 30 },
+        { wch: 16 },
+        { wch: 18 }
+      ];
+      window.XLSX.utils.book_append_sheet(wb, wsSiswa, "Data_Siswa");
+
+      // Lembar kedua: daftar kelas aktif sebagai panduan pengisian nama_kelas
+      const refKelasRows =
+        cachedClasses.length > 0
+          ? cachedClasses.map((c) => ({
+              NAMA_KELAS_VALID: c.namaKelas,
+              TINGKAT: c.tingkat || "-",
+              JURUSAN: c.jurusan || "-"
+            }))
+          : [{ NAMA_KELAS_VALID: "Belum ada data kelas di menu Manajemen Kelas", TINGKAT: "-", JURUSAN: "-" }];
+
+      const wsKelas = window.XLSX.utils.json_to_sheet(refKelasRows);
+      wsKelas["!cols"] = [{ wch: 24 }, { wch: 12 }, { wch: 32 }];
+      window.XLSX.utils.book_append_sheet(wb, wsKelas, "Daftar_Kelas_Tersedia");
+
+      window.XLSX.writeFile(wb, "Template_Import_Siswa_SMKN1Jonggat.xlsx");
+    });
+  }
+
+  // Proses Impor Akun Siswa dari File Excel (.xlsx / .xls)
+  if (excelForm) {
+    excelForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById("csvFileInput");
+      const file = fileInput?.files?.[0];
+      if (!file) return;
+
+      const progressBox = document.getElementById("csvImportProgress");
+      progressBox.classList.remove("hidden", "alert-danger", "alert-success");
+      progressBox.classList.add("alert-info");
+      progressBox.textContent = "Membaca file Excel dan memproses pendaftaran akun...";
+
+      const ready = await ensureXlsxReady();
+      if (!ready) {
+        progressBox.classList.replace("alert-info", "alert-danger");
+        progressBox.textContent = "Pustaka pembaca Excel gagal dimuat. Periksa koneksi internet Anda.";
+        return;
       }
 
       try {
-        const cred = await createUserWithEmailAndPassword(secAuth, email, password);
-        const uid = cred.user.uid;
-        await signOut(secAuth);
+        const buffer = await file.arrayBuffer();
+        const workbook = window.XLSX.read(buffer, { type: "array" });
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rawRows = window.XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
 
-        await setDoc(doc(db, "users", uid), {
-          nomorInduk: nisn,
-          namaLengkap,
-          email,
-          role: "siswa",
-          classId: matchedClass.id,
-          namaKelas: matchedClass.namaKelas,
-          isActive: true,
-          createdAt: serverTimestamp()
-        });
-        successCount++;
-        progressBox.textContent = `Memproses... ${successCount} akun berhasil didaftarkan.`;
+        if (rawRows.length === 0) {
+          progressBox.classList.replace("alert-info", "alert-danger");
+          progressBox.textContent = "File Excel kosong atau tidak memiliki baris data siswa.";
+          return;
+        }
+
+        const secAuth = getSecondaryAuth();
+        let successCount = 0;
+        let failLogs = [];
+
+        for (let i = 0; i < rawRows.length; i++) {
+          const rowNum = i + 2; // Baris ke-1 di Excel adalah header kolom
+          const norm = {};
+          Object.keys(rawRows[i]).forEach((k) => {
+            const cleanKey = String(k).trim().toLowerCase().replace(/\s+/g, "_");
+            norm[cleanKey] = String(rawRows[i][k] ?? "").trim();
+          });
+
+          const nisn = norm.nisn || norm.nomor_induk || "";
+          const namaLengkap = norm.nama_lengkap || norm.nama || "";
+          const email = norm.email || "";
+          const password = norm.password || norm.sandi || norm.kata_sandi || "";
+          const namaKelasInput = norm.nama_kelas || norm.kelas || "";
+
+          if (!nisn && !namaLengkap && !email) {
+            continue; // Lewati baris kosong di Excel
+          }
+
+          if (!nisn || !namaLengkap || !email || !password || !namaKelasInput) {
+            failLogs.push(`Baris ${rowNum}: Kolom wajib (nisn, nama_lengkap, email, password, nama_kelas) belum lengkap.`);
+            continue;
+          }
+
+          if (password.length < 6) {
+            failLogs.push(`Baris ${rowNum} (${namaLengkap}): Password minimal 6 karakter.`);
+            continue;
+          }
+
+          const matchedClass = cachedClasses.find(
+            (c) => (c.namaKelas || "").toLowerCase() === namaKelasInput.toLowerCase()
+          );
+
+          if (!matchedClass) {
+            failLogs.push(`Baris ${rowNum} (${namaLengkap}): Kelas "${namaKelasInput}" tidak ditemukan.`);
+            continue;
+          }
+
+          try {
+            const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+            const uid = cred.user.uid;
+            await signOut(secAuth);
+
+            await setDoc(doc(db, "users", uid), {
+              nomorInduk: nisn,
+              namaLengkap,
+              email,
+              role: "siswa",
+              classId: matchedClass.id,
+              namaKelas: matchedClass.namaKelas,
+              isActive: true,
+              createdAt: serverTimestamp()
+            });
+            successCount++;
+            progressBox.textContent = `Memproses... ${successCount} akun berhasil didaftarkan.`;
+          } catch (err) {
+            failLogs.push(`Baris ${rowNum} (${email}): ${err.message}`);
+          }
+        }
+
+        progressBox.classList.replace("alert-info", successCount > 0 ? "alert-success" : "alert-danger");
+        progressBox.innerHTML =
+          `Selesai! Berhasil mendaftarkan <strong>${successCount}</strong> akun siswa.` +
+          (failLogs.length > 0
+            ? `<br><small>Gagal (${failLogs.length}): ${failLogs.slice(0, 3).join(" | ")}</small>`
+            : "");
+
+        fileInput.value = "";
+        await loadUsers();
       } catch (err) {
-        failLogs.push(`Baris ${i + 1} (${email}): ${err.message}`);
+        progressBox.classList.replace("alert-info", "alert-danger");
+        progressBox.textContent = "Gagal membaca file Excel: " + err.message;
       }
-    }
-
-    progressBox.classList.replace("alert-info", successCount > 0 ? "alert-success" : "alert-danger");
-    progressBox.innerHTML =
-      `Selesai! Berhasil mendaftarkan <strong>${successCount}</strong> akun siswa.` +
-      (failLogs.length > 0
-        ? `<br><small>Gagal (${failLogs.length}): ${failLogs.slice(0, 3).join(" | ")}</small>`
-        : "");
-
-    await loadUsers();
-  });
+    });
+  }
 
   await loadUsers();
 }
