@@ -6,6 +6,7 @@
   <title>Manajemen Pengguna — Assement Online SMKN 1 Jonggat</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
   <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="icon" type="image/png" href="assets/img/logo-sekolah.png" />
 </head>
 <body>
   <div class="app-wrapper">
@@ -29,7 +30,7 @@
 
             <div class="filter-group">
               <button type="button" class="btn btn-outline" id="btnOpenCsvModal">
-                <i class="ri-file-excel-2-line"></i> Impor Siswa (CSV)
+                <i class="ri-file-excel-2-line"></i> Impor Siswa (Excel)
               </button>
               <button type="button" class="btn btn-primary" id="btnOpenUserModal">
                 <i class="ri-user-add-line"></i> + Tambah Pengguna
@@ -121,38 +122,43 @@
     </div>
   </div>
 
-  <!-- Modal Impor CSV Siswa -->
+  <!-- Modal Impor Excel Siswa -->
   <div class="modal-backdrop" id="csvModal">
     <div class="modal-box">
       <div class="modal-header">
-        <h3>Impor Data Siswa Massal (Format CSV)</h3>
+        <h3>Impor Data Siswa Massal (Format Excel)</h3>
         <button type="button" class="modal-close-btn" data-close-modal="csvModal">&times;</button>
       </div>
       <form id="csvForm">
         <div class="modal-body">
           <div class="alert-box alert-info">
             <i class="ri-information-line"></i>
-            <span>Gunakan format kolom CSV: <strong>nisn,nama_lengkap,email,password,nama_kelas</strong></span>
+            <span>
+              Gunakan file Excel (<strong>.xlsx</strong>) dengan kolom:
+              <strong>nisn, nama_lengkap, email, password, nama_kelas</strong>.
+              Cek sheet kedua pada template untuk melihat daftar nama kelas yang valid.
+            </span>
           </div>
           <div class="form-group">
             <button type="button" id="downloadCsvTemplateBtn" class="btn btn-outline btn-sm">
-              <i class="ri-download-line"></i> Unduh Contoh Template CSV
+              <i class="ri-download-line"></i> Unduh Contoh Template Excel (.xlsx)
             </button>
           </div>
           <div class="form-group">
-            <label for="csvFileInput">Pilih File CSV (.csv)</label>
-            <input type="file" id="csvFileInput" class="form-control" accept=".csv" required />
+            <label for="csvFileInput">Pilih File Excel (.xlsx / .xls)</label>
+            <input type="file" id="csvFileInput" class="form-control" accept=".xlsx,.xls,.csv" required />
           </div>
           <div id="csvImportProgress" class="alert-box alert-success hidden"></div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close-modal="csvModal">Tutup</button>
-          <button type="submit" class="btn btn-primary">Mulai Impor CSV</button>
+          <button type="submit" class="btn btn-primary">Mulai Impor Excel</button>
         </div>
       </form>
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script type="module" src="assets/js/master-data.js"></script>
   <script type="module">
     import { initAppShell, openModal, closeModal } from "./assets/js/ui-layout.js";
