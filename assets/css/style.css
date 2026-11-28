@@ -1081,3 +1081,114 @@ button, input, select, textarea {
   flex: 1 1 auto;
   max-height: calc(100vh - 180px);
 }
+/* ==========================================================================
+   RESPONSIF HALAMAN LOGIN DI HP (MOBILE-FIRST APP LOOK)
+   ========================================================================== */
+@media (max-width: 899px) {
+  body {
+    background-color: #f1f5f9;
+    overflow-x: hidden;
+  }
+
+  /* Ubah susunan menjadi vertikal dengan latar abu-abu lembut */
+  .exam-login-shell {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 100dvh !important;
+    background: #f1f5f9 !important;
+    padding: 0 !important;
+  }
+
+  /* Header biru ringkas di bagian atas HP */
+  .exam-brand-panel {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 28px 20px 52px 20px !important;
+    border-radius: 0 0 28px 28px !important;
+    text-align: center !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  }
+
+  /* Sembunyikan deskripsi panjang & 3 kotak fitur saat dibuka di HP */
+  .exam-brand-extra {
+    display: none !important;
+  }
+
+  /* Kartu formulir login mengambang agar langsung terlihat tanpa scroll */
+  .exam-form-panel {
+    width: calc(100% - 32px) !important;
+    max-width: 440px !important;
+    margin: -34px auto 24px auto !important;
+    padding: 26px 20px !important;
+    background: #ffffff !important;
+    border-radius: 20px !important;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08) !important;
+    min-height: auto !important;
+  }
+
+  .exam-form-panel h1,
+  .exam-form-panel h2 {
+    font-size: 1.35rem !important;
+    margin-bottom: 6px !important;
+  }
+
+  /* Cegah layar HP auto-zoom saat mengetik email/sandi & perbesar area sentuh */
+  .exam-form-panel input[type="email"],
+  .exam-form-panel input[type="password"],
+  .exam-form-panel input[type="text"] {
+    font-size: 16px !important;
+    min-height: 46px !important;
+  }
+
+  .exam-form-panel button[type="submit"] {
+    min-height: 48px !important;
+    font-size: 15px !important;
+    border-radius: 12px !important;
+  }
+
+  /* Kredit pengembang rapi di bawah kartu login */
+  .exam-mobile-credit {
+    display: block !important;
+    text-align: center;
+    font-size: 12px;
+    color: #64748b;
+    padding: 0 16px 24px 16px;
+    margin-top: auto;
+  }
+}
+
+@media (min-width: 900px) {
+  .exam-mobile-credit {
+    display: none !important;
+  }
+}
+/* Ukuran & Tampilan Logo Sekolah */
+.school-logo-img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 3px;
+  flex-shrink: 0;
+}
+
+.exam-brand-panel .school-logo-img {
+  width: 72px;
+  height: 72px;
+  padding: 6px;
+  border-radius: 16px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 899px) {
+  .exam-brand-panel .school-logo-img {
+    width: 58px;
+    height: 58px;
+    margin-bottom: 8px;
+  }
+}

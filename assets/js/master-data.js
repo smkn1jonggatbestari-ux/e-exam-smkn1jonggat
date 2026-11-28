@@ -36,10 +36,14 @@ function getSecondaryAuth() {
 let cachedClasses = [];
 let cachedSubjects = [];
 let cachedUsers = [];
+let currentAdminUid = "";
 
 document.addEventListener("app:userReady", async (e) => {
   const profile = e.detail;
-  const page = window.location.pathname.split("/").pop();
+  currentAdminUid = profile.uid || "";
+
+  const rawPage = window.location.pathname.split("/").pop() || "";
+  const page = rawPage.endsWith(".html") ? rawPage : `${rawPage}.html`;
 
   if (page === "dashboard-admin.html" && profile.role === "admin") {
     await initAdminDashboard();
@@ -114,47 +118,98 @@ async function initAdminDashboard() {
       examMap[d.id] = d.data().judulUjian;
     });
 
-    const violSnap = await getDocs(
-      query(collection(db, "exam_violations"), orderBy("timestamp", "desc"), limit(10))
-    );
-
-    const tbody = document.getElementById("recentViolationsTableBody");
-    if (violSnap.empty) {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="6" style="text-align: center; padding: 24px; color: var(--text-muted);">
-            Belum ada catatan pelanggaran ujian yang terekam.
-          </td>
-        </tr>`;
-      return;
-    }
-
-    let rows = "";
-    violSnap.forEach((d) => {
-      const v = d.data();
-      const studentName = userMap[v.studentUid]?.namaLengkap || v.studentUid;
-      const examTitle = examMap[v.examId] || v.examId;
-      const timeStr = v.timestamp?.toDate
-        ? v.timestamp.toDate().toLocaleString("id-ID")
-        : "-";
-      const badgeClass = v.pelanggaranKe >= 3 ? "badge-danger" : "badge-warning";
-      const statusLabel = v.pelanggaranKe >= 3 ? "Pelanggaran Serius" : "Peringatan";
-
-      rows += `
-        <tr>
-          <td>${timeStr}</td>
-          <td><strong>${escapeHtml(studentName)}</strong></td>
-          <td>${escapeHtml(examTitle)}</td>
-          <td>${escapeHtml(v.deskripsi || v.jenisPelanggaran)}</td>
-          <td><span class="badge ${badgeClass}">Ke-${v.pelanggaranKe || 1}</span></td>
-          <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
-        </tr>`;
-    });
-    tbody.innerHTML = rows;
+    await loadRecentViolations(userMap, examMap);
   } catch (err) {
     console.error("Gagal memuat Dashboard Admin:", err);
+    const tbody = document.getElementById("recentViolationsTableBody");
+    if (tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align: center; padding: 24px; color: #dc2626;">
+            Gagal memuat data: ${escapeHtml(err.message)}
+          </td>
+        </tr>`;
+    }
   }
 }
+
+async function loadRecentViolations(userMap = {}, examMap = {}) {
+  const tbody = document.getElementById("recentViolationsTableBody");
+  if (!tbody) return;
+
+  const violSnap = await getDocs(
+    query(collection(db, "exam_violations"), orderBy("timestamp", "desc"), limit(10))
+  );
+
+  if (violSnap.empty) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">
+          Belum ada catatan pelanggaran ujian yang terekam.
+        </td>
+      </tr>`;
+    return;
+  }
+
+  let rows = "";
+  violSnap.forEach((d) => {
+    const v = d.data();
+    const studentName = userMap[v.studentUid]?.namaLengkap || v.studentUid;
+    const examTitle = examMap[v.examId] || v.examId;
+    const timeStr = v.timestamp?.toDate
+      ? v.timestamp.toDate().toLocaleString("id-ID")
+      : "-";
+    const badgeClass = v.pelanggaranKe >= 3 ? "badge-danger" : "badge-warning";
+    const statusLabel = v.pelanggaranKe >= 3 ? "Pelanggaran Serius" : "Peringatan";
+
+    rows += `
+      <tr>
+        <td>${timeStr}</td>
+        <td><strong>${escapeHtml(studentName)}</strong></td>
+        <td>${escapeHtml(examTitle)}</td>
+        <td>${escapeHtml(v.deskripsi || v.jenisPelanggaran)}</td>
+        <td><span class="badge ${badgeClass}">Ke-${v.pelanggaranKe || 1}</span></td>
+        <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
+        <td>
+          <button type="button" class="btn btn-danger btn-sm" onclick="window.deleteViolationItem('${d.id}')" title="Hapus Catatan Ini">
+            <i class="ri-delete-bin-line"></i> Hapus
+          </button>
+        </td>
+      </tr>`;
+  });
+  tbody.innerHTML = rows;
+}
+
+window.deleteViolationItem = async (violationId) => {
+  if (!confirm("Hapus catatan pelanggaran ini secara permanen?")) return;
+  try {
+    await deleteDoc(doc(db, "exam_violations", violationId));
+    await initAdminDashboard();
+  } catch (err) {
+    alert("Gagal menghapus catatan pelanggaran: " + err.message);
+  }
+};
+
+window.clearAllViolations = async () => {
+  if (!confirm("Hapus SEMUA catatan pelanggaran ujian yang tersimpan? Tindakan ini tidak dapat dibatalkan.")) {
+    return;
+  }
+  try {
+    const snap = await getDocs(collection(db, "exam_violations"));
+    if (snap.empty) {
+      alert("Tidak ada data pelanggaran untuk dihapus.");
+      return;
+    }
+    const deletePromises = [];
+    snap.forEach((d) => {
+      deletePromises.push(deleteDoc(doc(db, "exam_violations", d.id)));
+    });
+    await Promise.all(deletePromises);
+    await initAdminDashboard();
+  } catch (err) {
+    alert("Gagal membersihkan log pelanggaran: " + err.message);
+  }
+};
 
 // ==========================================================================
 // B. MANAJEMEN KELAS & JURUSAN (X, XI, XII)
@@ -623,6 +678,24 @@ function renderUsersTable() {
           ? `<span class="badge badge-success">Aktif</span>`
           : `<span class="badge badge-danger">Nonaktif</span>`;
 
+      const isSelf = u.uid === currentAdminUid;
+
+      const statusBtn = !isSelf
+        ? u.isActive !== false
+          ? `<button type="button" class="btn btn-outline btn-sm" style="border-color:#d97706;color:#b45309;" onclick="window.toggleUserStatus('${u.uid}', true)">
+              <i class="ri-user-unfollow-line"></i> Nonaktifkan
+             </button>`
+          : `<button type="button" class="btn btn-outline btn-sm" style="border-color:#16a34a;color:#15803d;" onclick="window.toggleUserStatus('${u.uid}', false)">
+              <i class="ri-user-follow-line"></i> Aktifkan
+             </button>`
+        : "";
+
+      const deleteBtn = !isSelf
+        ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.deleteUserItem('${u.uid}')" title="Hapus Permanen">
+            <i class="ri-delete-bin-line"></i> Hapus
+           </button>`
+        : "";
+
       return `
         <tr>
           <td><strong>${escapeHtml(u.nomorInduk || "-")}</strong></td>
@@ -632,16 +705,13 @@ function renderUsersTable() {
           <td>${infoExtra}</td>
           <td>${statusBadge}</td>
           <td>
-            <button type="button" class="btn btn-outline btn-sm" onclick="window.editUserItem('${u.uid}')">
-              <i class="ri-edit-line"></i> Edit
-            </button>
-            ${
-              u.role !== "admin"
-                ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.toggleUserStatus('${u.uid}', ${u.isActive !== false})">
-                    ${u.isActive !== false ? "Nonaktifkan" : "Aktifkan"}
-                   </button>`
-                : ""
-            }
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.editUserItem('${u.uid}')">
+                <i class="ri-edit-line"></i> Edit
+              </button>
+              ${statusBtn}
+              ${deleteBtn}
+            </div>
           </td>
         </tr>`;
     })
@@ -676,6 +746,30 @@ window.toggleUserStatus = async (uid, currentStatus) => {
     await loadUsers();
   } catch (err) {
     alert("Gagal memperbarui status akun: " + err.message);
+  }
+};
+
+window.deleteUserItem = async (uid) => {
+  if (uid === currentAdminUid) {
+    alert("Anda tidak dapat menghapus akun Admin yang sedang digunakan.");
+    return;
+  }
+  const u = cachedUsers.find((item) => item.uid === uid);
+  const nama = u ? u.namaLengkap || u.email || "Pengguna" : "Pengguna";
+
+  if (
+    !confirm(
+      `Hapus akun "${nama}" secara permanen dari sistem?\n\nData pengguna ini akan dihapus dan akun tidak lagi bisa digunakan untuk login.`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    await deleteDoc(doc(db, "users", uid));
+    await loadUsers();
+  } catch (err) {
+    alert("Gagal menghapus pengguna: " + err.message);
   }
 };
 

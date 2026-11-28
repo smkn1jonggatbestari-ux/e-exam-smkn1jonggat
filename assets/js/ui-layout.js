@@ -7,6 +7,8 @@ import { auth, db } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
+const SCHOOL_LOGO_PATH = "assets/img/logo-sekolah.png";
+
 const MENU_BY_ROLE = {
   admin: [
     { group: "MAIN", items: [
@@ -42,7 +44,10 @@ const MENU_BY_ROLE = {
 };
 
 export function initAppShell({ pageTitle, pageSubtitle, allowedRoles = [] }) {
-  const currentPage = window.location.pathname.split("/").pop() || "index.html";
+  const rawPage = window.location.pathname.split("/").pop() || "index.html";
+  const currentPage = rawPage.endsWith(".html") ? rawPage : `${rawPage}.html`;
+
+  applySchoolFavicon();
 
   onAuthStateChanged(auth, async (user) => {
     if (!user) {
@@ -72,6 +77,16 @@ export function initAppShell({ pageTitle, pageSubtitle, allowedRoles = [] }) {
       console.error("Gagal memuat profil pengguna:", error);
     }
   });
+}
+
+function applySchoolFavicon() {
+  let favicon = document.querySelector("link[rel='icon']");
+  if (!favicon) {
+    favicon = document.createElement("link");
+    favicon.rel = "icon";
+    document.head.appendChild(favicon);
+  }
+  favicon.href = SCHOOL_LOGO_PATH;
 }
 
 export function redirectToRoleHome(role) {
@@ -113,11 +128,17 @@ function renderShell(profile, pageTitle, pageSubtitle, currentPage) {
       <div class="sidebar-overlay" id="sidebarOverlay"></div>
       <aside class="sidebar" id="appSidebar">
         <div class="sidebar-header">
-          <div class="sidebar-logo">
-            <i class="ri-shield-star-fill"></i>
+          <div class="sidebar-logo" style="background:#ffffff;padding:4px;overflow:hidden;">
+            <img
+              src="${SCHOOL_LOGO_PATH}"
+              alt="Logo SMKN 1 Jonggat"
+              style="width:100%;height:100%;object-fit:contain;display:block;"
+              onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';"
+            />
+            <i class="ri-shield-star-fill" style="display:none;color:#1e3a8a;"></i>
           </div>
           <div class="sidebar-brand-text">
-            <h2>E-EXAM JONGGAT</h2>
+            <h2>ASSESMEN ONLINE</h2>
             <span>SMKN 1 JONGGAT</span>
           </div>
         </div>
@@ -160,7 +181,7 @@ function renderShell(profile, pageTitle, pageSubtitle, currentPage) {
   if (footerMount) {
     footerMount.innerHTML = `
       <footer class="app-footer">
-        <div><strong>E-EXAM SMKN 1 JONGGAT</strong> — Sistem Ujian Online Berbasis Web</div>
+        <div><strong>ASSESMEN ONLINE SMKN 1 JONGGAT</strong> — Sistem Ujian Online Berbasis Web</div>
         <div>Dikembangkan oleh <strong>Sahroni</strong></div>
       </footer>
     `;
