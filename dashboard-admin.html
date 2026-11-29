@@ -104,14 +104,15 @@
           <div class="table-responsive">
             <table class="data-table">
               <thead>
-                <tr>
-                  <th>Waktu Kejadian</th>
-                  <th>Nama Siswa</th>
-                  <th>Ujian</th>
-                  <th>Jenis Pelanggaran</th>
-                  <th>Pelanggaran Ke</th>
-                  <th>Status</th>
-                </tr>
+                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+  <h3><i class="ri-alarm-warning-line"></i> Catatan Aktivitas Pelanggaran Ujian Terbaru</h3>
+  <div style="display: flex; gap: 8px;">
+    <button type="button" class="btn btn-danger btn-sm" onclick="window.clearAllViolations()">
+      <i class="ri-delete-bin-line"></i> Bersihkan Log
+    </button>
+    <a href="ujian.html" class="btn btn-outline btn-sm">Pantau Semua Sesi</a>
+  </div>
+</div>
               </thead>
               <tbody id="recentViolationsTableBody">
                 <tr>
