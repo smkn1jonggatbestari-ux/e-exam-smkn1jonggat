@@ -27,7 +27,10 @@ let selectedBankQuestionList = [];
 
 document.addEventListener("app:userReady", async (e) => {
   currentUser = e.detail;
-  const page = window.location.pathname.split("/").pop();
+
+  // Normalisasi nama halaman agar tetap terbaca baik dengan atau tanpa ".html" di Netlify
+  const rawPage = window.location.pathname.split("/").pop() || "";
+  const page = rawPage.endsWith(".html") ? rawPage : `${rawPage}.html`;
 
   if (page === "ujian.html") {
     await initUjianPage();
@@ -82,8 +85,8 @@ async function initGuruDashboard() {
         ex.status === "aktif"
           ? "badge-success"
           : ex.status === "draft"
-          ? "badge-warning"
-          : "badge-navy";
+            ? "badge-warning"
+            : "badge-navy";
 
       activeExamRows += `
         <tr>
@@ -145,142 +148,164 @@ async function initGuruDashboard() {
 // B. MANAJEMEN PAKET UJIAN & MONITORING SESI
 // ==========================================================================
 async function initUjianPage() {
-  const [subSnap, clsSnap, bankSnap] = await Promise.all([
-    getDocs(collection(db, "subjects")),
-    getDocs(collection(db, "classes")),
-    getDocs(
-      currentUser.role === "guru"
-        ? query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid))
-        : collection(db, "question_banks")
-    )
-  ]);
+  try {
+    const [subSnap, clsSnap, bankSnap] = await Promise.all([
+      getDocs(collection(db, "subjects")),
+      getDocs(collection(db, "classes")),
+      getDocs(
+        currentUser.role === "guru"
+          ? query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid))
+          : collection(db, "question_banks")
+      )
+    ]);
 
-  cachedSubjects = [];
-  subSnap.forEach((d) => cachedSubjects.push({ id: d.id, ...d.data() }));
-  cachedSubjects.sort((a, b) => (a.namaMapel || "").localeCompare(b.namaMapel || ""));
+    cachedSubjects = [];
+    subSnap.forEach((d) => cachedSubjects.push({ id: d.id, ...d.data() }));
+    cachedSubjects.sort((a, b) => (a.namaMapel || "").localeCompare(b.namaMapel || ""));
 
-  cachedClasses = [];
-  clsSnap.forEach((d) => cachedClasses.push({ id: d.id, ...d.data() }));
-  cachedClasses.sort((a, b) => (a.namaKelas || "").localeCompare(b.namaKelas || ""));
+    cachedClasses = [];
+    clsSnap.forEach((d) => cachedClasses.push({ id: d.id, ...d.data() }));
+    cachedClasses.sort((a, b) => (a.namaKelas || "").localeCompare(b.namaKelas || ""));
 
-  cachedBanks = [];
-  bankSnap.forEach((d) => cachedBanks.push({ id: d.id, ...d.data() }));
+    cachedBanks = [];
+    bankSnap.forEach((d) => cachedBanks.push({ id: d.id, ...d.data() }));
 
-  document.getElementById("examSubjectId").innerHTML =
-    `<option value="">-- Pilih Mata Pelajaran --</option>` +
-    cachedSubjects
-      .map((s) => `<option value="${s.id}">${escapeHtml(s.kodeMapel)} — ${escapeHtml(s.namaMapel)}</option>`)
+    document.getElementById("examSubjectId").innerHTML =
+      `<option value="">-- Pilih Mata Pelajaran --</option>` +
+      cachedSubjects
+        .map((s) => `<option value="${s.id}">${escapeHtml(s.kodeMapel)} — ${escapeHtml(s.namaMapel)}</option>`)
+        .join("");
+
+    document.getElementById("examClassIds").innerHTML = cachedClasses
+      .map((c) => `<option value="${c.id}">${escapeHtml(c.namaKelas)} — ${escapeHtml(c.jurusan)}</option>`)
       .join("");
 
-  document.getElementById("examClassIds").innerHTML = cachedClasses
-    .map((c) => `<option value="${c.id}">${escapeHtml(c.namaKelas)} — ${escapeHtml(c.jurusan)}</option>`)
-    .join("");
+    const bankSelect = document.getElementById("examBankId");
+    bankSelect.innerHTML =
+      `<option value="">-- Pilih Sumber Bank Soal --</option>` +
+      cachedBanks
+        .map((b) => `<option value="${b.id}">${escapeHtml(b.judulBank)} (${b.jumlahSoal || 0} Soal)</option>`)
+        .join("");
 
-  const bankSelect = document.getElementById("examBankId");
-  bankSelect.innerHTML =
-    `<option value="">-- Pilih Sumber Bank Soal --</option>` +
-    cachedBanks
-      .map((b) => `<option value="${b.id}">${escapeHtml(b.judulBank)} (${b.jumlahSoal || 0} Soal)</option>`)
-      .join("");
-
-  // Saat Bank Soal dipilih, tampilkan daftar butir soal untuk dipilih ke paket ujian
-  bankSelect.addEventListener("change", async () => {
-    await loadBankQuestionsForExamPicker(bankSelect.value, null);
-  });
-
-  const btnSelectAll = document.getElementById("btnSelectAllBankQuestions");
-  if (btnSelectAll) {
-    btnSelectAll.addEventListener("click", () => {
-      const checks = document.querySelectorAll(".exam-q-picker");
-      const allChecked = Array.from(checks).every((c) => c.checked);
-      checks.forEach((c) => (c.checked = !allChecked));
+    // Saat Bank Soal dipilih, tampilkan daftar butir soal untuk dipilih ke paket ujian
+    bankSelect.addEventListener("change", async () => {
+      await loadBankQuestionsForExamPicker(bankSelect.value, null);
     });
-  }
 
-  document.getElementById("filterExamStatus").addEventListener("change", renderExamsTable);
-
-  document.getElementById("btnOpenExamModal").addEventListener("click", () => {
-    document.getElementById("editExamId").value = "";
-    document.getElementById("examModalTitle").textContent = "Konfigurasi Paket Ujian Baru";
-    document.getElementById("examForm").reset();
-    document.getElementById("examDurasi").value = 90;
-    document.getElementById("examToken").value = generateRandomToken();
-    document.getElementById("examPakaiToken").checked = true;
-    document.getElementById("examAcakSoal").checked = true;
-    document.getElementById("examAcakOpsi").checked = true;
-    document.getElementById("examQuestionChecklist").innerHTML =
-      `<p style="font-size:12.5px;color:var(--text-muted);">Pilih Bank Soal terlebih dahulu untuk memilih butir soal.</p>`;
-  });
-
-  // Simpan Paket Ujian
-  document.getElementById("examForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const editId = document.getElementById("editExamId").value;
-    const judulUjian = document.getElementById("examJudul").value.trim();
-    const subjectId = document.getElementById("examSubjectId").value;
-    const bankId = document.getElementById("examBankId").value;
-    const classIds = Array.from(document.getElementById("examClassIds").selectedOptions).map(
-      (opt) => opt.value
-    );
-    const mulaiVal = document.getElementById("examMulai").value;
-    const selesaiVal = document.getElementById("examSelesai").value;
-    const durasiMenit = parseInt(document.getElementById("examDurasi").value, 10) || 60;
-    const pakaiToken = document.getElementById("examPakaiToken").checked;
-    let token = document.getElementById("examToken").value.trim().toUpperCase();
-    if (pakaiToken && !token) {
-      token = generateRandomToken();
+    const btnSelectAll = document.getElementById("btnSelectAllBankQuestions");
+    if (btnSelectAll) {
+      btnSelectAll.addEventListener("click", () => {
+        const checks = document.querySelectorAll(".exam-q-picker");
+        const allChecked = Array.from(checks).every((c) => c.checked);
+        checks.forEach((c) => (c.checked = !allChecked));
+      });
     }
 
-    const questionIds = Array.from(document.querySelectorAll(".exam-q-picker:checked")).map(
-      (cb) => cb.value
-    );
+    document.getElementById("filterExamStatus").addEventListener("change", renderExamsTable);
 
-    if (classIds.length === 0) {
-      alert("Pilih minimal satu kelas target ujian.");
-      return;
-    }
-    if (questionIds.length === 0) {
-      alert("Pilih minimal satu butir soal dari Bank Soal untuk ujian ini.");
-      return;
-    }
-
-    const payload = {
-      judulUjian,
-      subjectId,
-      bankId,
-      classIds,
-      waktuMulai: Timestamp.fromDate(new Date(mulaiVal)),
-      waktuSelesai: Timestamp.fromDate(new Date(selesaiVal)),
-      durasiMenit,
-      token,
-      pakaiToken,
-      acakSoal: document.getElementById("examAcakSoal").checked,
-      acakOpsi: document.getElementById("examAcakOpsi").checked,
-      tampilkanNilai: document.getElementById("examTampilkanNilai").checked,
-      kebijakanPelanggaran: document.getElementById("examKebijakan").value,
-      status: document.getElementById("examStatus").value,
-      questionIds,
-      updatedAt: serverTimestamp()
+    const openCreateExamModal = () => {
+      document.getElementById("editExamId").value = "";
+      document.getElementById("examModalTitle").textContent = "Konfigurasi Paket Ujian Baru";
+      document.getElementById("examForm").reset();
+      document.getElementById("examDurasi").value = 90;
+      document.getElementById("examToken").value = generateRandomToken();
+      document.getElementById("examPakaiToken").checked = true;
+      document.getElementById("examAcakSoal").checked = true;
+      document.getElementById("examAcakOpsi").checked = true;
+      document.getElementById("examQuestionChecklist").innerHTML =
+        `<p style="font-size:12.5px;color:var(--text-muted);">Pilih Bank Soal terlebih dahulu untuk memilih butir soal.</p>`;
     };
 
-    try {
-      if (editId) {
-        await updateDoc(doc(db, "exams", editId), payload);
-      } else {
-        await addDoc(collection(db, "exams"), {
-          ...payload,
-          createdBy: currentUser.uid,
-          createdAt: serverTimestamp()
-        });
-      }
-      closeModal("examModal");
-      await loadExams();
-    } catch (err) {
-      alert("Gagal menyimpan paket ujian: " + err.message);
-    }
-  });
+    document.getElementById("btnOpenExamModal").addEventListener("click", openCreateExamModal);
 
-  await loadExams();
+    // Simpan Paket Ujian
+    document.getElementById("examForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("editExamId").value;
+      const judulUjian = document.getElementById("examJudul").value.trim();
+      const subjectId = document.getElementById("examSubjectId").value;
+      const bankId = document.getElementById("examBankId").value;
+      const classIds = Array.from(document.getElementById("examClassIds").selectedOptions).map(
+        (opt) => opt.value
+      );
+      const mulaiVal = document.getElementById("examMulai").value;
+      const selesaiVal = document.getElementById("examSelesai").value;
+      const durasiMenit = parseInt(document.getElementById("examDurasi").value, 10) || 60;
+      const pakaiToken = document.getElementById("examPakaiToken").checked;
+      let token = document.getElementById("examToken").value.trim().toUpperCase();
+      if (pakaiToken && !token) {
+        token = generateRandomToken();
+      }
+
+      const questionIds = Array.from(document.querySelectorAll(".exam-q-picker:checked")).map(
+        (cb) => cb.value
+      );
+
+      if (classIds.length === 0) {
+        alert("Pilih minimal satu kelas target ujian.");
+        return;
+      }
+      if (questionIds.length === 0) {
+        alert("Pilih minimal satu butir soal dari Bank Soal untuk ujian ini.");
+        return;
+      }
+
+      const payload = {
+        judulUjian,
+        subjectId,
+        bankId,
+        classIds,
+        waktuMulai: Timestamp.fromDate(new Date(mulaiVal)),
+        waktuSelesai: Timestamp.fromDate(new Date(selesaiVal)),
+        durasiMenit,
+        token,
+        pakaiToken,
+        acakSoal: document.getElementById("examAcakSoal").checked,
+        acakOpsi: document.getElementById("examAcakOpsi").checked,
+        tampilkanNilai: document.getElementById("examTampilkanNilai").checked,
+        kebijakanPelanggaran: document.getElementById("examKebijakan").value,
+        status: document.getElementById("examStatus").value,
+        questionIds,
+        updatedAt: serverTimestamp()
+      };
+
+      try {
+        if (editId) {
+          await updateDoc(doc(db, "exams", editId), payload);
+        } else {
+          await addDoc(collection(db, "exams"), {
+            ...payload,
+            createdBy: currentUser.uid,
+            createdAt: serverTimestamp()
+          });
+        }
+        closeModal("examModal");
+        await loadExams();
+      } catch (err) {
+        alert("Gagal menyimpan paket ujian: " + err.message);
+      }
+    });
+
+    await loadExams();
+
+    // Otomatis buka modal pembuatan ujian jika datang dari tombol Tindakan Cepat (?action=new / ?new=1)
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("action") === "new" || urlParams.get("new") === "1" || window.location.hash === "#new") {
+      openCreateExamModal();
+      openModal("examModal");
+    }
+  } catch (err) {
+    console.error("Gagal memuat halaman Manajemen Ujian:", err);
+    const tbody = document.getElementById("examsTableBody");
+    if (tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align: center; padding: 24px; color: #dc2626;">
+            Gagal memuat daftar paket ujian: ${escapeHtml(err.message)}
+          </td>
+        </tr>`;
+    }
+  }
 }
 
 async function loadBankQuestionsForExamPicker(bankId, preselectedIds) {
@@ -357,8 +382,8 @@ function renderExamsTable() {
         ex.status === "aktif"
           ? "badge-success"
           : ex.status === "draft"
-          ? "badge-warning"
-          : "badge-navy";
+            ? "badge-warning"
+            : "badge-navy";
 
       return `
         <tr>
@@ -480,8 +505,8 @@ window.openExamMonitoring = async (examId) => {
         s.status === "submitted"
           ? "badge-success"
           : s.status === "locked" || s.status === "flagged"
-          ? "badge-danger"
-          : "badge-blue";
+            ? "badge-danger"
+            : "badge-blue";
 
       rows += `
         <tr>
@@ -490,11 +515,10 @@ window.openExamMonitoring = async (examId) => {
           <td><span class="badge ${statusBadge}">${escapeHtml((s.status || "").toUpperCase())}</span></td>
           <td><strong>${s.violationCount || 0}x</strong></td>
           <td>
-            ${
-              s.status === "locked" || s.status === "flagged"
-                ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.unlockStudentSession('${d.id}', '${examId}')">Buka Kunci Sesi</button>`
-                : `<span style="font-size:12px;color:var(--text-muted);">Normal</span>`
-            }
+            ${s.status === "locked" || s.status === "flagged"
+          ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.unlockStudentSession('${d.id}', '${examId}')">Buka Kunci Sesi</button>`
+          : `<span style="font-size:12px;color:var(--text-muted);">Normal</span>`
+        }
           </td>
         </tr>`;
     });
@@ -536,5 +560,6 @@ function escapeHtml(str) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
