@@ -544,7 +544,13 @@ async function initPenggunaPage() {
       closeModal("userModal");
       await loadUsers();
     } catch (err) {
-      alert("Gagal menyimpan akun pengguna: " + err.message);
+      if (err.code === "auth/too-many-requests") {
+        alert(
+          "Batas pendaftaran sementara dari Firebase tercapai (auth/too-many-requests). Tunggu 15–30 menit atau ganti jaringan internet (misalnya hotspot HP), lalu coba lagi."
+        );
+      } else {
+        alert("Gagal menyimpan akun pengguna: " + err.message);
+      }
     }
   });
 
@@ -594,10 +600,10 @@ async function initPenggunaPage() {
       const refKelasRows =
         cachedClasses.length > 0
           ? cachedClasses.map((c) => ({
-              NAMA_KELAS_VALID: c.namaKelas,
-              TINGKAT: c.tingkat || "-",
-              JURUSAN: c.jurusan || "-"
-            }))
+            NAMA_KELAS_VALID: c.namaKelas,
+            TINGKAT: c.tingkat || "-",
+            JURUSAN: c.jurusan || "-"
+          }))
           : [{ NAMA_KELAS_VALID: "Belum ada data kelas di menu Manajemen Kelas", TINGKAT: "-", JURUSAN: "-" }];
 
       const wsKelas = window.XLSX.utils.json_to_sheet(refKelasRows);
@@ -608,7 +614,7 @@ async function initPenggunaPage() {
     });
   }
 
-  // Proses Impor Akun Siswa dari File Excel (.xlsx / .xls)
+  // Proses Impor Akun Siswa dari File Excel (.xlsx / .xls) dengan Jeda Aman
   if (excelForm) {
     excelForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -642,6 +648,7 @@ async function initPenggunaPage() {
 
         const secAuth = getSecondaryAuth();
         let successCount = 0;
+        let skippedCount = 0;
         let failLogs = [];
 
         for (let i = 0; i < rawRows.length; i++) {
@@ -696,18 +703,36 @@ async function initPenggunaPage() {
               isActive: true,
               createdAt: serverTimestamp()
             });
+
             successCount++;
-            progressBox.textContent = `Memproses... ${successCount} akun berhasil didaftarkan.`;
+            progressBox.textContent = `Memproses... ${successCount} akun baru terdaftar (jeda aman 1,5 detik per siswa)...`;
+
+            // Jeda 1,5 detik antar akun agar tidak memicu auth/too-many-requests
+            await new Promise((resolve) => setTimeout(resolve, 1500));
           } catch (err) {
+            if (err.code === "auth/email-already-in-use") {
+              skippedCount++;
+              continue;
+            }
+            if (err.code === "auth/too-many-requests") {
+              failLogs.push(
+                `Baris ${rowNum} (${email}): Batas frekuensi Firebase tercapai. Tunggu 15–30 menit atau ganti jaringan internet, lalu unggah ulang file Excel yang sama.`
+              );
+              break;
+            }
             failLogs.push(`Baris ${rowNum} (${email}): ${err.message}`);
           }
         }
 
-        progressBox.classList.replace("alert-info", successCount > 0 ? "alert-success" : "alert-danger");
+        progressBox.classList.replace(
+          "alert-info",
+          successCount > 0 || skippedCount > 0 ? "alert-success" : "alert-danger"
+        );
         progressBox.innerHTML =
-          `Selesai! Berhasil mendaftarkan <strong>${successCount}</strong> akun siswa.` +
+          `Selesai! Akun baru terdaftar: <strong>${successCount}</strong>` +
+          (skippedCount > 0 ? ` | Sudah terdaftar (dilewati): <strong>${skippedCount}</strong>` : "") +
           (failLogs.length > 0
-            ? `<br><small>Gagal (${failLogs.length}): ${failLogs.slice(0, 3).join(" | ")}</small>`
+            ? `<br><small style="color:#b91c1c;">Catatan (${failLogs.length}): ${failLogs.slice(0, 3).join(" | ")}</small>`
             : "");
 
         fileInput.value = "";
@@ -760,8 +785,8 @@ function renderUsersTable() {
         u.role === "admin"
           ? "badge-navy"
           : u.role === "guru"
-          ? "badge-blue"
-          : "badge-success";
+            ? "badge-blue"
+            : "badge-success";
       const infoExtra =
         u.role === "siswa" ? escapeHtml(u.namaKelas || "-") : u.role === "guru" ? "Pengampu Mapel" : "Full Akses";
       const statusBadge =
@@ -869,5 +894,6 @@ function escapeHtml(str) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
