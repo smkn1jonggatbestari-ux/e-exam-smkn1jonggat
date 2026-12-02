@@ -29,7 +29,10 @@ let activeEssayQuestions = [];
 
 document.addEventListener("app:userReady", async (e) => {
   currentUser = e.detail;
-  const page = window.location.pathname.split("/").pop();
+
+  // Normalisasi nama halaman agar tetap terbaca baik dengan atau tanpa ".html" di Netlify
+  const rawPage = window.location.pathname.split("/").pop() || "";
+  const page = rawPage.endsWith(".html") ? rawPage : `${rawPage}.html`;
 
   if (page === "laporan.html" && (currentUser.role === "admin" || currentUser.role === "guru")) {
     await initAdminGuruReportPage();
@@ -161,7 +164,7 @@ async function triggerGradingForSession(examId, studentUid) {
       body: JSON.stringify({ examId, targetStudentUid: studentUid })
     });
     if (res.ok) return;
-  } catch (_) {}
+  } catch (_) { }
 
   // Fallback resmi khusus peran Admin/Guru saat pengujian lokal sebelum deploy Netlify
   const sessionId = `${examId}_${studentUid}`;
@@ -330,8 +333,8 @@ function renderMainReportTable(useRanking) {
         violCount >= 3
           ? `<span class="badge badge-danger">${violCount}x (Serius)</span>`
           : violCount > 0
-          ? `<span class="badge badge-warning">${violCount}x</span>`
-          : `<span class="badge badge-success">0x</span>`;
+            ? `<span class="badge badge-warning">${violCount}x</span>`
+            : `<span class="badge badge-success">0x</span>`;
 
       const scoreVal = Number(r.nilaiAkhir || 0).toFixed(2);
       const statusBadge =
@@ -503,10 +506,9 @@ window.openEssayGradingModal = async (resultId) => {
               <small style="color:var(--text-muted);font-weight:700;">JAWABAN SISWA:</small>
               <p style="margin-top:4px;white-space:pre-line;color:var(--text-primary);">${escapeHtml(eq.studentAnswer)}</p>
             </div>
-            ${
-              eq.pembahasan
-                ? `<p style="font-size:12.5px;color:#065F46;margin-bottom:10px;"><strong>Pedoman Penskoran Guru:</strong> ${escapeHtml(eq.pembahasan)}</p>`
-                : ""
+            ${eq.pembahasan
+              ? `<p style="font-size:12.5px;color:#065F46;margin-bottom:10px;"><strong>Pedoman Penskoran Guru:</strong> ${escapeHtml(eq.pembahasan)}</p>`
+              : ""
             }
             <div class="form-group" style="margin-bottom:0;max-width:240px;">
               <label>Input Skor Esai (0 s.d. ${eq.bobot})</label>
@@ -723,7 +725,7 @@ async function initStudentResultsPage() {
           where("status", "==", "selesai"),
           where("classIds", "array-contains", currentUser.classId)
         )
-      ).catch(() => ({ forEach: () => {} })),
+      ).catch(() => ({ forEach: () => { } })),
       getDocs(collection(db, "subjects"))
     ]);
 
@@ -740,7 +742,6 @@ async function initStudentResultsPage() {
     aktifExamsSnap.forEach(addIfPublished);
     selesaiExamsSnap.forEach(addIfPublished);
 
-   
     if (publishedExams.length === 0) {
       tbody.innerHTML = `
         <tr>
@@ -752,6 +753,7 @@ async function initStudentResultsPage() {
     }
 
     let rowsHtml = "";
+    let readErrors = [];
     for (const ex of publishedExams) {
       const resultDocId = `${ex.id}_${currentUser.uid}`;
       try {
@@ -760,10 +762,10 @@ async function initStudentResultsPage() {
         const r = resSnap.data();
         const dateStr = r.waktuSelesai?.toDate
           ? r.waktuSelesai.toDate().toLocaleDateString("id-ID", {
-              day: "2-digit",
-              month: "long",
-              year: "numeric"
-            })
+            day: "2-digit",
+            month: "long",
+            year: "numeric"
+          })
           : "-";
 
         const isPendingEssay = r.statusKoreksi === "perlu_koreksi_esai";
@@ -783,7 +785,20 @@ async function initStudentResultsPage() {
             <td>${statusBadge}</td>
             <td><strong style="font-size:17px;color:var(--navy-900);">${Number(r.nilaiAkhir || 0).toFixed(2)}</strong></td>
           </tr>`;
-      } catch (_) {}
+      } catch (readErr) {
+        console.error("Gagal membaca dokumen hasil ujian:", resultDocId, readErr);
+        readErrors.push(readErr.message);
+      }
+    }
+
+    if (!rowsHtml && readErrors.length > 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" style="text-align: center; padding: 24px; color: var(--danger);">
+            Gagal membaca data nilai dari server: ${escapeHtml(readErrors[0])}
+          </td>
+        </tr>`;
+      return;
     }
 
     tbody.innerHTML =
