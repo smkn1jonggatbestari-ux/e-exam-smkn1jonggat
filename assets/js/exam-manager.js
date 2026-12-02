@@ -44,10 +44,8 @@ document.addEventListener("app:userReady", async (e) => {
 // ==========================================================================
 async function initGuruDashboard() {
   try {
-    const banksQuery =
-      currentUser.role === "guru"
-        ? query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid))
-        : collection(db, "question_banks");
+    // Semua bank soal (termasuk yang dibuat Admin) dapat diakses oleh Guru
+    const banksQuery = collection(db, "question_banks");
 
     const examsQuery =
       currentUser.role === "guru"
@@ -152,11 +150,7 @@ async function initUjianPage() {
     const [subSnap, clsSnap, bankSnap] = await Promise.all([
       getDocs(collection(db, "subjects")),
       getDocs(collection(db, "classes")),
-      getDocs(
-        currentUser.role === "guru"
-          ? query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid))
-          : collection(db, "question_banks")
-      )
+      getDocs(collection(db, "question_banks"))
     ]);
 
     cachedSubjects = [];
