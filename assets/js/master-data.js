@@ -9,6 +9,7 @@ import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12
 import {
   getAuth,
   createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   signOut
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import {
@@ -525,20 +526,35 @@ async function initPenggunaPage() {
         });
       } else {
         const secAuth = getSecondaryAuth();
-        const cred = await createUserWithEmailAndPassword(secAuth, email, password);
-        const newUid = cred.user.uid;
-        await signOut(secAuth);
+        let newUid = "";
+        try {
+          const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+          newUid = cred.user.uid;
+          await signOut(secAuth);
+        } catch (authErr) {
+          if (authErr.code === "auth/email-already-in-use") {
+            const existingCred = await signInWithEmailAndPassword(secAuth, email, password);
+            newUid = existingCred.user.uid;
+            await signOut(secAuth);
+          } else {
+            throw authErr;
+          }
+        }
 
-        await setDoc(doc(db, "users", newUid), {
-          nomorInduk,
-          namaLengkap,
-          email,
-          role,
-          classId,
-          namaKelas,
-          isActive: true,
-          createdAt: serverTimestamp()
-        });
+        await setDoc(
+          doc(db, "users", newUid),
+          {
+            nomorInduk,
+            namaLengkap,
+            email,
+            role,
+            classId,
+            namaKelas,
+            isActive: true,
+            createdAt: serverTimestamp()
+          },
+          { merge: true }
+        );
       }
 
       closeModal("userModal");
@@ -586,7 +602,6 @@ async function initPenggunaPage() {
       const wb = window.XLSX.utils.book_new();
       const wsSiswa = window.XLSX.utils.json_to_sheet(templateRows);
 
-      // Atur lebar kolom agar rapi saat dibuka di Microsoft Excel
       wsSiswa["!cols"] = [
         { wch: 16 },
         { wch: 28 },
@@ -596,7 +611,6 @@ async function initPenggunaPage() {
       ];
       window.XLSX.utils.book_append_sheet(wb, wsSiswa, "Data_Siswa");
 
-      // Lembar kedua: daftar kelas aktif sebagai panduan pengisian nama_kelas
       const refKelasRows =
         cachedClasses.length > 0
           ? cachedClasses.map((c) => ({
@@ -614,7 +628,7 @@ async function initPenggunaPage() {
     });
   }
 
-  // Proses Impor Akun Siswa dari File Excel (.xlsx / .xls) dengan Jeda Aman
+  // Proses Impor Akun Siswa dari File Excel (.xlsx / .xls) + Sinkronisasi Ulang Otomatis
   if (excelForm) {
     excelForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -648,11 +662,12 @@ async function initPenggunaPage() {
 
         const secAuth = getSecondaryAuth();
         let successCount = 0;
+        let syncedCount = 0;
         let skippedCount = 0;
         let failLogs = [];
 
         for (let i = 0; i < rawRows.length; i++) {
-          const rowNum = i + 2; // Baris ke-1 di Excel adalah header kolom
+          const rowNum = i + 2;
           const norm = {};
           Object.keys(rawRows[i]).forEach((k) => {
             const cleanKey = String(k).trim().toLowerCase().replace(/\s+/g, "_");
@@ -665,9 +680,7 @@ async function initPenggunaPage() {
           const password = norm.password || norm.sandi || norm.kata_sandi || "";
           const namaKelasInput = norm.nama_kelas || norm.kelas || "";
 
-          if (!nisn && !namaLengkap && !email) {
-            continue; // Lewati baris kosong di Excel
-          }
+          if (!nisn && !namaLengkap && !email) continue;
 
           if (!nisn || !namaLengkap || !email || !password || !namaKelasInput) {
             failLogs.push(`Baris ${rowNum}: Kolom wajib (nisn, nama_lengkap, email, password, nama_kelas) belum lengkap.`);
@@ -705,15 +718,39 @@ async function initPenggunaPage() {
             });
 
             successCount++;
-            progressBox.textContent = `Memproses... ${successCount} akun baru terdaftar (jeda aman 1,5 detik per siswa)...`;
-
-            // Jeda 1,5 detik antar akun agar tidak memicu auth/too-many-requests
+            progressBox.textContent = `Memproses... ${successCount} baru, ${syncedCount} disinkronkan...`;
             await new Promise((resolve) => setTimeout(resolve, 1500));
           } catch (err) {
             if (err.code === "auth/email-already-in-use") {
-              skippedCount++;
-              continue;
+              try {
+                const existingCred = await signInWithEmailAndPassword(secAuth, email, password);
+                const existingUid = existingCred.user.uid;
+                await signOut(secAuth);
+
+                await setDoc(
+                  doc(db, "users", existingUid),
+                  {
+                    nomorInduk: nisn,
+                    namaLengkap,
+                    email,
+                    role: "siswa",
+                    classId: matchedClass.id,
+                    namaKelas: matchedClass.namaKelas,
+                    isActive: true,
+                    updatedAt: serverTimestamp()
+                  },
+                  { merge: true }
+                );
+                syncedCount++;
+                progressBox.textContent = `Memproses... ${successCount} baru, ${syncedCount} disinkronkan...`;
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+                continue;
+              } catch (syncErr) {
+                skippedCount++;
+                continue;
+              }
             }
+
             if (err.code === "auth/too-many-requests") {
               failLogs.push(
                 `Baris ${rowNum} (${email}): Batas frekuensi Firebase tercapai. Tunggu 15–30 menit atau ganti jaringan internet, lalu unggah ulang file Excel yang sama.`
@@ -726,11 +763,12 @@ async function initPenggunaPage() {
 
         progressBox.classList.replace(
           "alert-info",
-          successCount > 0 || skippedCount > 0 ? "alert-success" : "alert-danger"
+          successCount > 0 || syncedCount > 0 || skippedCount > 0 ? "alert-success" : "alert-danger"
         );
         progressBox.innerHTML =
-          `Selesai! Akun baru terdaftar: <strong>${successCount}</strong>` +
-          (skippedCount > 0 ? ` | Sudah terdaftar (dilewati): <strong>${skippedCount}</strong>` : "") +
+          `Selesai! Akun baru: <strong>${successCount}</strong>` +
+          (syncedCount > 0 ? ` | Dipulihkan / Disinkronkan: <strong>${syncedCount}</strong>` : "") +
+          (skippedCount > 0 ? ` | Sudah ada (dilewati): <strong>${skippedCount}</strong>` : "") +
           (failLogs.length > 0
             ? `<br><small style="color:#b91c1c;">Catatan (${failLogs.length}): ${failLogs.slice(0, 3).join(" | ")}</small>`
             : "");
