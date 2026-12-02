@@ -28,7 +28,11 @@ let activeBankQuestions = [];
 
 document.addEventListener("app:userReady", async (e) => {
   currentUser = e.detail;
-  const page = window.location.pathname.split("/").pop();
+
+  // Normalisasi nama halaman agar tetap terbaca baik dengan atau tanpa ".html" di Netlify
+  const rawPage = window.location.pathname.split("/").pop() || "";
+  const page = rawPage.endsWith(".html") ? rawPage : `${rawPage}.html`;
+
   if (page === "bank-soal.html") {
     await initBankSoalPage();
   }
@@ -322,12 +326,8 @@ async function initBankSoalPage() {
 }
 
 async function loadQuestionBanks() {
-  let qRef = collection(db, "question_banks");
-  if (currentUser.role === "guru") {
-    qRef = query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid));
-  }
-
-  const snap = await getDocs(qRef);
+  // Seluruh bank soal (termasuk yang dibuat Admin) tampil untuk Guru & Admin
+  const snap = await getDocs(collection(db, "question_banks"));
   cachedBanks = [];
   snap.forEach((d) => cachedBanks.push({ id: d.id, ...d.data() }));
   renderBanksGrid();
@@ -429,15 +429,15 @@ async function openBankDetail(bankId) {
         (q.tipeSoal === "pg" || q.tipeSoal === "pg_kompleks") && Array.isArray(q.pilihan)
           ? `<div style="display: grid; gap: 4px; margin: 10px 0; padding-left: 10px;">
               ${q.pilihan
-                .map((opt) => {
-                  const isCorrect = Array.isArray(keyVal)
-                    ? keyVal.includes(opt.id)
-                    : keyVal === opt.id;
-                  return `<div style="font-size: 13.5px; color: ${isCorrect ? "#047857" : "var(--text-secondary)"}; font-weight: ${isCorrect ? "700" : "400"};">
+            .map((opt) => {
+              const isCorrect = Array.isArray(keyVal)
+                ? keyVal.includes(opt.id)
+                : keyVal === opt.id;
+              return `<div style="font-size: 13.5px; color: ${isCorrect ? "#047857" : "var(--text-secondary)"}; font-weight: ${isCorrect ? "700" : "400"};">
                     ${opt.id}. ${escapeHtml(opt.teks)} ${isCorrect ? "✓" : ""}
                   </div>`;
-                })
-                .join("")}
+            })
+            .join("")}
             </div>`
           : "";
 
@@ -568,5 +568,6 @@ function escapeHtml(str) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
