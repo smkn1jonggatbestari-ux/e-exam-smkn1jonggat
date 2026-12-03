@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,6 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
   <link rel="stylesheet" href="assets/css/style.css" />
 </head>
+
 <body>
   <div class="app-wrapper">
     <div id="sidebarMount"></div>
@@ -62,15 +64,21 @@
             <div class="bar-visual-list" id="classDistributionBars">
               <div class="bar-visual-item">
                 <label><span>Kelas X (Semua Jurusan)</span><span id="countKelasX">0 Siswa</span></label>
-                <div class="progress-track"><div class="progress-fill" id="barKelasX" style="width: 0%;"></div></div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="barKelasX" style="width: 0%;"></div>
+                </div>
               </div>
               <div class="bar-visual-item">
                 <label><span>Kelas XI (Semua Jurusan)</span><span id="countKelasXI">0 Siswa</span></label>
-                <div class="progress-track"><div class="progress-fill" id="barKelasXI" style="width: 0%;"></div></div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="barKelasXI" style="width: 0%;"></div>
+                </div>
               </div>
               <div class="bar-visual-item">
                 <label><span>Kelas XII (Semua Jurusan)</span><span id="countKelasXII">0 Siswa</span></label>
-                <div class="progress-track"><div class="progress-fill" id="barKelasXII" style="width: 0%;"></div></div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="barKelasXII" style="width: 0%;"></div>
+                </div>
               </div>
             </div>
           </div>
@@ -80,17 +88,17 @@
               <h3><i class="ri-flashlight-line"></i> Tindakan Cepat Administrator</h3>
             </div>
             <div style="display: grid; gap: 10px;">
-             <a href="pengguna.html" class="btn btn-primary btn-block">
-              <i class="ri-user-add-line"></i> Tambah / Impor Akun Guru &amp; Siswa (CSV)
+              <a href="pengguna.html" class="btn btn-primary btn-block">
+                <i class="ri-user-add-line"></i> Tambah / Impor Akun Guru &amp; Siswa (CSV)
               </a>
               <a href="mapel.html" class="btn btn-outline btn-block">
-              <i class="ri-book-2-line"></i> Kelola Daftar Mata Pelajaran
+                <i class="ri-book-2-line"></i> Kelola Daftar Mata Pelajaran
               </a>
               <a href="ujian.html" class="btn btn-outline btn-block">
-              <i class="ri-calendar-event-line"></i> Buat &amp; Jadwalkan Ujian Baru
+                <i class="ri-calendar-event-line"></i> Buat &amp; Jadwalkan Ujian Baru
               </a>
               <a href="laporan.html" class="btn btn-outline btn-block">
-              <i class="ri-download-cloud-2-line"></i> Unduh Rekap Nilai Excel / CSV
+                <i class="ri-download-cloud-2-line"></i> Unduh Rekap Nilai Excel / CSV
               </a>
             </div>
           </div>
@@ -99,30 +107,30 @@
         <section class="card-panel">
           <div class="card-header">
             <h3><i class="ri-alarm-warning-line"></i> Catatan Aktivitas Pelanggaran Ujian Terbaru</h3>
-            <a href="ujian.html" class="btn btn-outline btn-sm">Pantau Semua Sesi</a>
-          </div>
-          <div class="table-responsive">
-            <table class="data-table">
-              <thead>
-                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
-  <h3><i class="ri-alarm-warning-line"></i> Catatan Aktivitas Pelanggaran Ujian Terbaru</h3>
-  <div style="display: flex; gap: 8px;">
-    <button type="button" class="btn btn-danger btn-sm" onclick="window.clearAllViolations()">
-      <i class="ri-delete-bin-line"></i> Bersihkan Log
-    </button>
-    <a href="ujian.html" class="btn btn-outline btn-sm">Pantau Semua Sesi</a>
-  </div>
-</div>
-              </thead>
-              <tbody id="recentViolationsTableBody">
-                <tr>
-                  <td colspan="6" style="text-align: center; padding: 24px;">
-                    Memuat catatan aktivitas dari Firebase Firestore...
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <div class="card-header"
+                    style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+
+                    <div style="display: flex; gap: 8px;">
+                      <button type="button" class="btn btn-danger btn-sm" onclick="window.clearAllViolations()">
+                        <i class="ri-delete-bin-line"></i> Bersihkan Log
+                      </button>
+                      <a href="ujian.html" class="btn btn-outline btn-sm">Pantau Semua Sesi</a>
+                    </div>
+                  </div>
+                </thead>
+                <tbody id="recentViolationsTableBody">
+                  <tr>
+                    <td colspan="6" style="text-align: center; padding: 24px;">
+                      Memuat catatan aktivitas dari Firebase Firestore...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
         </section>
       </main>
 
@@ -140,4 +148,5 @@
     });
   </script>
 </body>
+
 </html>
