@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,6 +9,7 @@
   <link rel="stylesheet" href="assets/css/style.css" />
   <link rel="icon" type="image/png" href="assets/img/logo-sekolah.png" />
 </head>
+
 <body>
   <div class="app-wrapper">
     <div id="sidebarMount"></div>
@@ -25,7 +27,11 @@
                 <option value="guru">Guru</option>
                 <option value="admin">Admin</option>
               </select>
-              <input type="text" id="searchUserInput" class="form-control" placeholder="Cari Nama / NISN / NIP..." style="width: 240px;" />
+              <select id="filterUserClass" class="form-control" style="max-width: 260px;">
+                <option value="all">Semua Kelas</option>
+              </select>
+              <input type="text" id="searchUserInput" class="form-control" placeholder="Cari Nama / NISN / NIP..."
+                style="flex: 1 1 160px; min-width: 140px; max-width: 260px;" />
             </div>
 
             <div class="filter-group">
@@ -175,4 +181,5 @@
     });
   </script>
 </body>
+
 </html>
