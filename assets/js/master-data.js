@@ -468,7 +468,18 @@ async function initPenggunaPage() {
   const btnDownloadTemplate = document.getElementById("downloadCsvTemplateBtn");
   const excelForm = document.getElementById("csvForm");
 
-  // Muat daftar kelas untuk dropdown pilihan kelas siswa
+  // Buat atau ambil elemen dropdown Filter Kelas di bilah filter Manajemen Pengguna
+  let classFilter = document.getElementById("filterUserClass");
+  if (!classFilter && roleFilter && roleFilter.parentElement) {
+    classFilter = document.createElement("select");
+    classFilter.id = "filterUserClass";
+    classFilter.className = roleFilter.className || "form-control";
+    classFilter.style.maxWidth = "270px";
+    classFilter.innerHTML = `<option value="all">Semua Kelas</option>`;
+    roleFilter.insertAdjacentElement("afterend", classFilter);
+  }
+
+  // Muat daftar kelas untuk dropdown pilihan kelas siswa & filter kelas
   const classesSnap = await getDocs(collection(db, "classes"));
   cachedClasses = [];
   classesSnap.forEach((d) => cachedClasses.push({ id: d.id, ...d.data() }));
@@ -495,7 +506,23 @@ async function initPenggunaPage() {
     userClassGroup.classList.remove("hidden");
   });
 
-  roleFilter.addEventListener("change", renderUsersTable);
+  // Sinkronisasi filter peran dan filter kelas agar tidak saling bertabrakan
+  roleFilter.addEventListener("change", () => {
+    if (classFilter && (roleFilter.value === "admin" || roleFilter.value === "guru")) {
+      classFilter.value = "all";
+    }
+    renderUsersTable();
+  });
+
+  if (classFilter) {
+    classFilter.addEventListener("change", () => {
+      if (classFilter.value !== "all" && (roleFilter.value === "admin" || roleFilter.value === "guru")) {
+        roleFilter.value = "siswa";
+      }
+      renderUsersTable();
+    });
+  }
+
   searchInput.addEventListener("input", renderUsersTable);
 
   // Simpan Tambah / Edit Pengguna
@@ -785,33 +812,91 @@ async function initPenggunaPage() {
   await loadUsers();
 }
 
+// Perbarui daftar pilihan kelas beserta jumlah akun siswa yang sudah terdaftar di tiap kelas
+function populateUserClassFilter() {
+  const classFilter = document.getElementById("filterUserClass");
+  if (!classFilter) return;
+
+  const previousVal = classFilter.value || "all";
+  const countByClass = {};
+  let unassignedCount = 0;
+
+  cachedUsers.forEach((u) => {
+    if (u.role !== "siswa") return;
+    if (u.classId && cachedClasses.some((c) => c.id === u.classId)) {
+      countByClass[u.classId] = (countByClass[u.classId] || 0) + 1;
+    } else {
+      unassignedCount++;
+    }
+  });
+
+  const filledClassCount = cachedClasses.filter((c) => (countByClass[c.id] || 0) > 0).length;
+
+  let optionsHtml = `<option value="all">Semua Kelas (${filledClassCount}/${cachedClasses.length} Kelas Terisi)</option>`;
+
+  cachedClasses.forEach((c) => {
+    const cnt = countByClass[c.id] || 0;
+    const statusLabel = cnt > 0 ? `${cnt} Siswa` : "0 Siswa — Kosong";
+    optionsHtml += `<option value="${c.id}">${escapeHtml(c.namaKelas)} (${statusLabel})</option>`;
+  });
+
+  if (unassignedCount > 0) {
+    optionsHtml += `<option value="unassigned">Belum Punya Kelas (${unassignedCount} Siswa)</option>`;
+  }
+
+  classFilter.innerHTML = optionsHtml;
+
+  // Pertahankan pilihan filter sebelumnya jika masih valid
+  if (
+    previousVal === "all" ||
+    previousVal === "unassigned" ||
+    cachedClasses.some((c) => c.id === previousVal)
+  ) {
+    classFilter.value = previousVal;
+  }
+}
+
 async function loadUsers() {
   const snap = await getDocs(collection(db, "users"));
   cachedUsers = [];
   snap.forEach((d) => cachedUsers.push({ uid: d.id, ...d.data() }));
   cachedUsers.sort((a, b) => (a.namaLengkap || "").localeCompare(b.namaLengkap || ""));
+  populateUserClassFilter();
   renderUsersTable();
 }
 
 function renderUsersTable() {
   const tbody = document.getElementById("usersTableBody");
   const roleVal = document.getElementById("filterUserRole").value;
+  const classVal = document.getElementById("filterUserClass")?.value || "all";
   const keyword = document.getElementById("searchUserInput").value.trim().toLowerCase();
 
   const filtered = cachedUsers.filter((u) => {
     const matchRole = roleVal === "all" || u.role === roleVal;
+
+    let matchClass = true;
+    if (classVal === "unassigned") {
+      matchClass =
+        u.role === "siswa" &&
+        (!u.classId || !cachedClasses.some((c) => c.id === u.classId));
+    } else if (classVal !== "all") {
+      matchClass = u.role === "siswa" && u.classId === classVal;
+    }
+
     const matchKeyword =
       (u.namaLengkap || "").toLowerCase().includes(keyword) ||
       (u.nomorInduk || "").toLowerCase().includes(keyword) ||
-      (u.email || "").toLowerCase().includes(keyword);
-    return matchRole && matchKeyword;
+      (u.email || "").toLowerCase().includes(keyword) ||
+      (u.namaKelas || "").toLowerCase().includes(keyword);
+
+    return matchRole && matchClass && matchKeyword;
   });
 
   if (filtered.length === 0) {
     tbody.innerHTML = `
       <tr>
         <td colspan="7" style="text-align: center; padding: 24px;">
-          Tidak ada data pengguna yang sesuai dengan filter.
+          Tidak ada data pengguna yang sesuai dengan filter kelas atau pencarian Anda.
         </td>
       </tr>`;
     return;
