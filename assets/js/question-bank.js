@@ -326,10 +326,40 @@ async function initBankSoalPage() {
 }
 
 async function loadQuestionBanks() {
-  // Seluruh bank soal (termasuk yang dibuat Admin) tampil untuk Guru & Admin
-  const snap = await getDocs(collection(db, "question_banks"));
+  // Muat wadah bank soal dan hitung jumlah butir soal riil dari koleksi questions
+  const [bankSnap, qSnap] = await Promise.all([
+    getDocs(collection(db, "question_banks")),
+    getDocs(collection(db, "questions"))
+  ]);
+
+  const realCountMap = {};
+  qSnap.forEach((d) => {
+    const bId = d.data().bankId;
+    if (bId) {
+      realCountMap[bId] = (realCountMap[bId] || 0) + 1;
+    }
+  });
+
   cachedBanks = [];
-  snap.forEach((d) => cachedBanks.push({ id: d.id, ...d.data() }));
+  const syncPromises = [];
+
+  bankSnap.forEach((d) => {
+    const data = d.data();
+    const realCount = realCountMap[d.id] || 0;
+    cachedBanks.push({ id: d.id, ...data, jumlahSoal: realCount });
+
+    // Sinkronkan otomatis ke Firestore apabila jumlahSoal masih tertinggal (misalnya 0)
+    if ((data.jumlahSoal || 0) !== realCount) {
+      syncPromises.push(
+        updateDoc(doc(db, "question_banks", d.id), { jumlahSoal: realCount }).catch(() => { })
+      );
+    }
+  });
+
+  if (syncPromises.length > 0) {
+    await Promise.all(syncPromises);
+  }
+
   renderBanksGrid();
 }
 
@@ -410,6 +440,15 @@ async function openBankDetail(bankId) {
       ...d.data(),
       privateData: keySnap.exists() ? keySnap.data() : {}
     });
+  }
+
+  // Pastikan hitungan pada kartu bank soal langsung sinkron dengan isi detail
+  if ((bank.jumlahSoal || 0) !== activeBankQuestions.length) {
+    bank.jumlahSoal = activeBankQuestions.length;
+    renderBanksGrid();
+    updateDoc(doc(db, "question_banks", bankId), {
+      jumlahSoal: activeBankQuestions.length
+    }).catch(() => { });
   }
 
   if (activeBankQuestions.length === 0) {
