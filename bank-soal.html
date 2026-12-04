@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,6 +9,7 @@
   <link rel="stylesheet" href="assets/css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
+
 <body>
   <div class="app-wrapper">
     <div id="sidebarMount"></div>
@@ -48,6 +50,10 @@
               <button type="button" class="btn btn-primary btn-sm" id="btnOpenQuestionModal">
                 <i class="ri-add-line"></i> + Tambah Butir Soal
               </button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnExportQuestionsExcel"
+                style="border-color: #047857; color: #047857;">
+                <i class="ri-file-excel-2-line"></i> Export Soal (Excel)
+              </button>
             </div>
           </div>
 
@@ -70,7 +76,8 @@
         <div class="modal-body">
           <div class="form-group">
             <label for="bankJudul">Judul Bank Soal</label>
-            <input type="text" id="bankJudul" class="form-control" placeholder="Contoh: Bank Soal PAS Ganjil DKV Kelas X" required />
+            <input type="text" id="bankJudul" class="form-control"
+              placeholder="Contoh: Bank Soal PAS Ganjil DKV Kelas X" required />
           </div>
           <div class="form-row-2">
             <div class="form-group">
@@ -111,7 +118,8 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" data-close-modal="reuseQuestionModal">Batal</button>
-        <button type="button" class="btn btn-primary" id="btnConfirmReuseQuestions">Salin Soal Terpilih ke Bank Ini</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmReuseQuestions">Salin Soal Terpilih ke Bank
+          Ini</button>
       </div>
     </div>
   </div>
@@ -145,7 +153,8 @@
 
           <div class="form-group">
             <label for="qPertanyaan">Pertanyaan / Stimulus Soal</label>
-            <textarea id="qPertanyaan" class="form-control" rows="4" placeholder="Tuliskan pertanyaan soal di sini..." required></textarea>
+            <textarea id="qPertanyaan" class="form-control" rows="4" placeholder="Tuliskan pertanyaan soal di sini..."
+              required></textarea>
           </div>
 
           <div class="form-group">
@@ -154,7 +163,8 @@
           </div>
 
           <div id="pgOptionsSection">
-            <label style="font-size: 13px; font-weight: 700; color: var(--navy-900); display: block; margin-bottom: 8px;">
+            <label
+              style="font-size: 13px; font-weight: 700; color: var(--navy-900); display: block; margin-bottom: 8px;">
               Pilihan Jawaban &amp; Penanda Kunci (Centang yang Benar)
             </label>
             <div style="display: grid; gap: 8px; margin-bottom: 16px;">
@@ -196,12 +206,14 @@
 
           <div id="isianKeySection" class="form-group hidden">
             <label for="qKunciIsian">Kunci Jawaban Isian Singkat (Pisahkan variasi jawaban dengan koma)</label>
-            <input type="text" id="qKunciIsian" class="form-control" placeholder="Contoh: CPU, Central Processing Unit" />
+            <input type="text" id="qKunciIsian" class="form-control"
+              placeholder="Contoh: CPU, Central Processing Unit" />
           </div>
 
           <div class="form-group">
             <label for="qPembahasan">Pembahasan / Rubrik Penilaian (Opsional — Terproteksi)</label>
-            <textarea id="qPembahasan" class="form-control" rows="2" placeholder="Catatan pembahasan atau pedoman penskoran esai..."></textarea>
+            <textarea id="qPembahasan" class="form-control" rows="2"
+              placeholder="Catatan pembahasan atau pedoman penskoran esai..."></textarea>
           </div>
         </div>
         <div class="modal-footer">
@@ -241,4 +253,5 @@
   </script>
   <script type="module" src="assets/js/import-soal-excel.js"></script>
 </body>
+
 </html>
