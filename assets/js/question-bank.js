@@ -1,5 +1,5 @@
 // ==========================================================================
-// E-EXAM SMKN 1 JONGGAT - QUESTION BANK & PROTECTED ANSWER KEY MODULE
+// E-EXAM SMKN 1 JONGGAT - QUESTION BANK, EXPORT EXCEL & PROTECTED KEY MODULE
 // Dikembangkan oleh Sahroni
 // ==========================================================================
 
@@ -25,6 +25,18 @@ let cachedSubjects = [];
 let cachedBanks = [];
 let activeBank = null;
 let activeBankQuestions = [];
+
+// Pastikan pustaka SheetJS (Excel) tersedia sebelum membuat file .xlsx
+async function ensureXlsxReady() {
+  if (typeof window.XLSX !== "undefined") return true;
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+}
 
 document.addEventListener("app:userReady", async (e) => {
   currentUser = e.detail;
@@ -57,6 +69,9 @@ async function initBankSoalPage() {
     `<option value="">-- Pilih Mata Pelajaran --</option>` + subjectOptionsHtml;
 
   filterMapel.addEventListener("change", renderBanksGrid);
+
+  // Pasang tombol Export Soal (Excel) tepat di samping tombol Import Soal
+  setupExportExcelButton();
 
   // 2. Simpan Wadah Bank Soal Baru
   document.getElementById("bankForm").addEventListener("submit", async (e) => {
@@ -325,6 +340,264 @@ async function initBankSoalPage() {
   await loadQuestionBanks();
 }
 
+// ==========================================================================
+// FITUR EXPORT SOAL KE FILE EXCEL (.XLSX)
+// ==========================================================================
+function setupExportExcelButton() {
+  let exportBtn = document.getElementById("btnExportQuestionsExcel");
+
+  if (!exportBtn) {
+    const importBtn =
+      document.getElementById("btnOpenImportQuestionModal") ||
+      document.getElementById("btnOpenImportModal") ||
+      document.getElementById("btnImportSoal") ||
+      Array.from(document.querySelectorAll("button")).find((b) =>
+        /import/i.test(b.textContent || "")
+      );
+
+    exportBtn = document.createElement("button");
+    exportBtn.type = "button";
+    exportBtn.id = "btnExportQuestionsExcel";
+    exportBtn.className = "btn btn-outline btn-sm";
+    exportBtn.style.borderColor = "#047857";
+    exportBtn.style.color = "#047857";
+    exportBtn.innerHTML = `<i class="ri-file-excel-2-line"></i> Export Soal (Excel)`;
+
+    if (importBtn) {
+      importBtn.insertAdjacentElement("afterend", exportBtn);
+    } else {
+      const addBtn = document.getElementById("btnOpenQuestionModal");
+      if (addBtn) {
+        addBtn.insertAdjacentElement("afterend", exportBtn);
+      }
+    }
+  } else {
+    // Pastikan kelas btn-sm selalu terpasang agar tinggi tombol sejajar
+    exportBtn.classList.add("btn", "btn-outline", "btn-sm");
+  }
+
+  if (!exportBtn.dataset.boundExport) {
+    exportBtn.dataset.boundExport = "true";
+    exportBtn.addEventListener("click", () => exportQuestionsToExcel(exportBtn));
+  }
+}
+
+function mapQuestionToExcelRow(q, index, bankTitle = "") {
+  const optMap = {};
+  if (Array.isArray(q.pilihan)) {
+    q.pilihan.forEach((p) => {
+      if (p?.id) optMap[String(p.id).toUpperCase()] = p.teks || "";
+    });
+  }
+
+  const rawKey = q.privateData?.kunciJawaban;
+  const variasi = q.privateData?.variasiIsian;
+  let kunciStr = "";
+
+  if (q.tipeSoal === "isian_singkat" && Array.isArray(variasi) && variasi.length > 0) {
+    kunciStr = variasi.join(", ");
+  } else if (Array.isArray(rawKey)) {
+    kunciStr = rawKey.join(", ");
+  } else if (rawKey !== null && rawKey !== undefined) {
+    kunciStr = String(rawKey);
+  }
+
+  const row = {};
+  if (bankTitle) {
+    row["Bank_Soal"] = bankTitle;
+  }
+
+  row["No"] = index + 1;
+  row["Tipe_Soal"] = q.tipeSoal || "pg";
+  row["Pertanyaan"] = q.pertanyaan || "";
+  row["Opsi_A"] = optMap.A || "";
+  row["Opsi_B"] = optMap.B || "";
+  row["Opsi_C"] = optMap.C || "";
+  row["Opsi_D"] = optMap.D || "";
+  row["Opsi_E"] = optMap.E || "";
+  row["Kunci_Jawaban"] = kunciStr;
+  row["Bobot"] = Number(q.bobot) || 1;
+  row["Pembahasan"] = q.privateData?.pembahasan || "";
+  row["Gambar_URL"] = q.gambarUrl || "";
+
+  return row;
+}
+
+async function exportQuestionsToExcel(btnEl) {
+  const originalHtml = btnEl.innerHTML;
+  btnEl.disabled = true;
+  btnEl.innerHTML = `<i class="ri-loader-4-line"></i> Menyiapkan Excel...`;
+
+  try {
+    const ready = await ensureXlsxReady();
+    if (!ready) {
+      alert("Pustaka Excel gagal dimuat. Periksa koneksi internet Anda lalu coba lagi.");
+      return;
+    }
+
+    const subjectMap = {};
+    cachedSubjects.forEach((s) => (subjectMap[s.id] = s.namaMapel));
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const wb = window.XLSX.utils.book_new();
+
+    // KASUS 1: Guru/Admin sedang membuka detail satu Bank Soal tertentu
+    if (activeBank) {
+      let questionsToExport = activeBankQuestions;
+
+      if (!questionsToExport || questionsToExport.length === 0) {
+        const qSnap = await getDocs(
+          query(collection(db, "questions"), where("bankId", "==", activeBank.id))
+        );
+        questionsToExport = [];
+        for (const d of qSnap.docs) {
+          const keySnap = await getDoc(doc(db, "questions", d.id, "private", "answer_key"));
+          questionsToExport.push({
+            id: d.id,
+            ...d.data(),
+            privateData: keySnap.exists() ? keySnap.data() : {}
+          });
+        }
+      }
+
+      if (questionsToExport.length === 0) {
+        alert(`Bank soal "${activeBank.judulBank}" belum memiliki butir soal untuk di-export.`);
+        return;
+      }
+
+      const rows = questionsToExport.map((q, idx) => mapQuestionToExcelRow(q, idx));
+      const wsSoal = window.XLSX.utils.json_to_sheet(rows);
+      wsSoal["!cols"] = [
+        { wch: 6 },  // No
+        { wch: 15 }, // Tipe_Soal
+        { wch: 52 }, // Pertanyaan
+        { wch: 24 }, // Opsi_A
+        { wch: 24 }, // Opsi_B
+        { wch: 24 }, // Opsi_C
+        { wch: 24 }, // Opsi_D
+        { wch: 24 }, // Opsi_E
+        { wch: 18 }, // Kunci_Jawaban
+        { wch: 8 },  // Bobot
+        { wch: 36 }, // Pembahasan
+        { wch: 28 }  // Gambar_URL
+      ];
+      window.XLSX.utils.book_append_sheet(wb, wsSoal, "Daftar_Soal");
+
+      const infoRows = [
+        { Keterangan: "Judul Bank Soal", Detail: activeBank.judulBank || "-" },
+        { Keterangan: "Mata Pelajaran", Detail: subjectMap[activeBank.subjectId] || "-" },
+        { Keterangan: "Tingkat Kelas", Detail: activeBank.tingkat || "-" },
+        { Keterangan: "Penyusun", Detail: activeBank.creatorName || "-" },
+        { Keterangan: "Total Butir Soal", Detail: `${questionsToExport.length} Soal` },
+        { Keterangan: "Tanggal Backup", Detail: new Date().toLocaleString("id-ID") }
+      ];
+      const wsInfo = window.XLSX.utils.json_to_sheet(infoRows);
+      wsInfo["!cols"] = [{ wch: 22 }, { wch: 45 }];
+      window.XLSX.utils.book_append_sheet(wb, wsInfo, "Info_Bank_Soal");
+
+      const safeTitle = (activeBank.judulBank || "Bank_Soal")
+        .replace(/[^a-zA-Z0-9_-]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      window.XLSX.writeFile(wb, `Backup_Soal_${safeTitle}_${dateStamp}.xlsx`);
+      return;
+    }
+
+    // KASUS 2: Belum membuka kartu spesifik -> Export semua Bank Soal sesuai filter mata pelajaran
+    const filterMapel = document.getElementById("filterBankMapel")?.value || "all";
+    const targetBanks = cachedBanks.filter(
+      (b) => filterMapel === "all" || b.subjectId === filterMapel
+    );
+
+    if (targetBanks.length === 0) {
+      alert("Tidak ada bank soal yang tersedia untuk di-export.");
+      return;
+    }
+
+    const allCombinedRows = [];
+    const usedSheetNames = new Set(["Semua_Soal"]);
+
+    for (const bank of targetBanks) {
+      const qSnap = await getDocs(query(collection(db, "questions"), where("bankId", "==", bank.id)));
+      if (qSnap.empty) continue;
+
+      const bankQuestions = [];
+      for (const d of qSnap.docs) {
+        const keySnap = await getDoc(doc(db, "questions", d.id, "private", "answer_key"));
+        bankQuestions.push({
+          id: d.id,
+          ...d.data(),
+          privateData: keySnap.exists() ? keySnap.data() : {}
+        });
+      }
+
+      bankQuestions.forEach((q, idx) => {
+        allCombinedRows.push(mapQuestionToExcelRow(q, idx, bank.judulBank));
+      });
+
+      // Buat sheet terpisah untuk masing-masing bank soal
+      let baseSheetName = (bank.judulBank || "Bank_Soal")
+        .replace(/[:\\/?*\[\]]/g, " ")
+        .trim()
+        .slice(0, 27);
+      let sheetName = baseSheetName || "Bank_Soal";
+      let counter = 2;
+      while (usedSheetNames.has(sheetName)) {
+        sheetName = `${baseSheetName.slice(0, 24)}_${counter++}`;
+      }
+      usedSheetNames.add(sheetName);
+
+      const bankRows = bankQuestions.map((q, idx) => mapQuestionToExcelRow(q, idx));
+      const wsBank = window.XLSX.utils.json_to_sheet(bankRows);
+      wsBank["!cols"] = [
+        { wch: 6 },
+        { wch: 15 },
+        { wch: 52 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 18 },
+        { wch: 8 },
+        { wch: 36 },
+        { wch: 28 }
+      ];
+      window.XLSX.utils.book_append_sheet(wb, wsBank, sheetName);
+    }
+
+    if (allCombinedRows.length === 0) {
+      alert("Seluruh bank soal pada filter ini masih kosong (0 butir soal).");
+      return;
+    }
+
+    const wsAll = window.XLSX.utils.json_to_sheet(allCombinedRows);
+    wsAll["!cols"] = [
+      { wch: 28 }, // Bank_Soal
+      { wch: 6 },  // No
+      { wch: 15 }, // Tipe_Soal
+      { wch: 52 }, // Pertanyaan
+      { wch: 24 }, // Opsi_A
+      { wch: 24 }, // Opsi_B
+      { wch: 24 }, // Opsi_C
+      { wch: 24 }, // Opsi_D
+      { wch: 24 }, // Opsi_E
+      { wch: 18 }, // Kunci_Jawaban
+      { wch: 8 },  // Bobot
+      { wch: 36 }, // Pembahasan
+      { wch: 28 }  // Gambar_URL
+    ];
+    window.XLSX.utils.book_append_sheet(wb, wsAll, "Semua_Soal");
+
+    window.XLSX.writeFile(wb, `Backup_Bank_Soal_SMKN1Jonggat_${dateStamp}.xlsx`);
+  } catch (err) {
+    console.error("Gagal meng-export soal ke Excel:", err);
+    alert("Gagal meng-export soal: " + err.message);
+  } finally {
+    btnEl.disabled = false;
+    btnEl.innerHTML = originalHtml;
+  }
+}
+
 async function loadQuestionBanks() {
   // Muat wadah bank soal dan hitung jumlah butir soal riil dari koleksi questions
   const [bankSnap, qSnap] = await Promise.all([
@@ -348,7 +621,6 @@ async function loadQuestionBanks() {
     const realCount = realCountMap[d.id] || 0;
     cachedBanks.push({ id: d.id, ...data, jumlahSoal: realCount });
 
-    // Sinkronkan otomatis ke Firestore apabila jumlahSoal masih tertinggal (misalnya 0)
     if ((data.jumlahSoal || 0) !== realCount) {
       syncPromises.push(
         updateDoc(doc(db, "question_banks", d.id), { jumlahSoal: realCount }).catch(() => { })
