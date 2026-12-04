@@ -494,6 +494,8 @@ window.openExamMonitoring = async (examId) => {
     sessionsSnap.forEach((d) => {
       const s = d.data();
       const student = userMap[s.studentUid] || {};
+      const studentName = student.namaLengkap || s.studentUid;
+      const encodedName = encodeURIComponent(studentName);
       const startStr = s.startedAt?.toDate ? s.startedAt.toDate().toLocaleTimeString("id-ID") : "-";
       const statusBadge =
         s.status === "submitted"
@@ -502,18 +504,46 @@ window.openExamMonitoring = async (examId) => {
             ? "badge-danger"
             : "badge-blue";
 
+      const isSubmitted = s.status === "submitted";
+      const isLockedSession = s.status === "locked" || s.status === "flagged";
+      const hasDeviceLock = Boolean(s.deviceLockId);
+
+      const deviceInfoText = isSubmitted
+        ? ""
+        : hasDeviceLock
+          ? `<br><small style="color:var(--text-muted);"><i class="ri-smartphone-line"></i> Terkunci di 1 perangkat</small>`
+          : `<br><small style="color:#047857;"><i class="ri-check-line"></i> Bebas pindah HP</small>`;
+
+      let actionButtons = "";
+      if (isSubmitted) {
+        actionButtons = `<span style="font-size:12px;color:#047857;font-weight:600;">Selesai</span>`;
+      } else {
+        const unlockBtn = isLockedSession
+          ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.unlockStudentSession('${d.id}', '${examId}')">
+              <i class="ri-lock-unlock-line"></i> Buka Kunci Sesi
+             </button>`
+          : "";
+
+        const resetDeviceBtn = `
+          <button type="button" class="btn btn-outline btn-sm" style="border-color:#d97706;color:#b45309;"
+            onclick="window.resetStudentDevice('${d.id}', '${examId}', '${encodedName}')"
+            title="Lepas kunci HP lama agar siswa bisa lanjut di HP/browser lain">
+            <i class="ri-smartphone-line"></i> Reset Perangkat
+          </button>`;
+
+        actionButtons = `<div style="display:flex;flex-wrap:wrap;gap:6px;">${unlockBtn}${resetDeviceBtn}</div>`;
+      }
+
       rows += `
         <tr>
-          <td><strong>${escapeHtml(student.namaLengkap || s.studentUid)}</strong><br><small>${escapeHtml(student.nomorInduk || "")}</small></td>
+          <td><strong>${escapeHtml(studentName)}</strong><br><small>${escapeHtml(student.nomorInduk || "")}</small></td>
           <td>${startStr}</td>
-          <td><span class="badge ${statusBadge}">${escapeHtml((s.status || "").toUpperCase())}</span></td>
-          <td><strong>${s.violationCount || 0}x</strong></td>
           <td>
-            ${s.status === "locked" || s.status === "flagged"
-          ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.unlockStudentSession('${d.id}', '${examId}')">Buka Kunci Sesi</button>`
-          : `<span style="font-size:12px;color:var(--text-muted);">Normal</span>`
-        }
+            <span class="badge ${statusBadge}">${escapeHtml((s.status || "").toUpperCase())}</span>
+            ${deviceInfoText}
           </td>
+          <td><strong>${s.violationCount || 0}x</strong></td>
+          <td>${actionButtons}</td>
         </tr>`;
     });
     tbody.innerHTML = rows;
@@ -525,11 +555,37 @@ window.openExamMonitoring = async (examId) => {
 window.unlockStudentSession = async (sessionId, examId) => {
   try {
     await updateDoc(doc(db, "exam_sessions", sessionId), {
-      status: "in_progress"
+      status: "in_progress",
+      deviceLockId: null,
+      activeTabToken: null
     });
     await window.openExamMonitoring(examId);
   } catch (err) {
     alert("Gagal membuka kunci sesi: " + err.message);
+  }
+};
+
+window.resetStudentDevice = async (sessionId, examId, encodedName) => {
+  const studentName = decodeURIComponent(encodedName || "Siswa");
+  if (
+    !confirm(
+      `Reset kunci perangkat untuk "${studentName}"?\n\nJawaban yang sudah dikerjakan tetap tersimpan dan siswa dapat langsung menekan "Lanjutkan Ujian" di HP atau browser baru.`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    await updateDoc(doc(db, "exam_sessions", sessionId), {
+      deviceLockId: null,
+      activeTabToken: null
+    });
+    await window.openExamMonitoring(examId);
+    alert(
+      `Kunci perangkat "${studentName}" berhasil dilepas. Minta siswa login di HP baru lalu tekan tombol "Lanjutkan Ujian".`
+    );
+  } catch (err) {
+    alert("Gagal mereset kunci perangkat: " + err.message);
   }
 };
 
