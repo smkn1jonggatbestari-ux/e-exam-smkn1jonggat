@@ -1,5 +1,5 @@
 // ==========================================================================
-// E-EXAM SMKN 1 JONGGAT - QUESTION BANK, EXPORT EXCEL & LIVE IMAGE PREVIEW
+// E-EXAM SMKN 1 JONGGAT - QUESTION BANK (ISOLASI PER GURU), EXPORT & IMAGE PREVIEW
 // Dikembangkan oleh Sahroni
 // ==========================================================================
 
@@ -25,6 +25,16 @@ let cachedSubjects = [];
 let cachedBanks = [];
 let activeBank = null;
 let activeBankQuestions = [];
+
+function isAdminUser() {
+  return currentUser?.role === "admin";
+}
+
+function canManageBank(bank) {
+  if (!bank || !currentUser) return false;
+  if (isAdminUser()) return true;
+  return bank.createdBy === currentUser.uid;
+}
 
 // Konversi otomatis link berbagi Google Drive menjadi direct image link
 function normalizeDirectImageUrl(rawUrl) {
@@ -128,14 +138,14 @@ async function initBankSoalPage() {
 
   // 4. Tombol Buka Modal Tambah Butir Soal Baru
   document.getElementById("btnOpenQuestionModal").addEventListener("click", () => {
-    if (!activeBank) return;
+    if (!activeBank || !canManageBank(activeBank)) return;
     resetQuestionForm();
   });
 
   // 5. Simpan Butir Soal (Memisahkan Data Publik & Kunci Jawaban Terproteksi)
   document.getElementById("questionForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!activeBank) return;
+    if (!activeBank || !canManageBank(activeBank)) return;
 
     const editId = document.getElementById("editQuestionId").value;
     const tipeSoal = document.getElementById("qTypeSelect").value;
@@ -218,7 +228,7 @@ async function initBankSoalPage() {
       gambarUrl,
       pilihan,
       bobot,
-      createdBy: currentUser.uid,
+      createdBy: activeBank.createdBy || currentUser.uid,
       updatedAt: serverTimestamp()
     };
 
@@ -255,14 +265,14 @@ async function initBankSoalPage() {
     }
   });
 
-  // 6. Fitur Gunakan Kembali Soal dari Bank Lain
+  // 6. Fitur Gunakan Kembali Soal dari Bank Lain (Hanya dari bank milik guru yang sama)
   const btnOpenReuse = document.getElementById("btnOpenReuseModal");
   const reuseSelect = document.getElementById("reuseSourceBankSelect");
   const btnConfirmReuse = document.getElementById("btnConfirmReuseQuestions");
 
   if (btnOpenReuse && reuseSelect && btnConfirmReuse) {
     btnOpenReuse.addEventListener("click", () => {
-      if (!activeBank) return;
+      if (!activeBank || !canManageBank(activeBank)) return;
       const otherBanks = cachedBanks.filter((b) => b.id !== activeBank.id);
       reuseSelect.innerHTML =
         `<option value="">-- Pilih Bank Soal Sumber --</option>` +
@@ -270,7 +280,7 @@ async function initBankSoalPage() {
           .map((b) => `<option value="${b.id}">${escapeHtml(b.judulBank)} (${b.jumlahSoal || 0} Soal)</option>`)
           .join("");
       document.getElementById("reuseQuestionsList").innerHTML =
-        `<p style="color: var(--text-muted); font-size: 13px;">Pilih bank soal sumber di atas untuk menampilkan daftar soal.</p>`;
+        `<p style="color: var(--text-muted); font-size: 13px;">Pilih bank soal sumber milik Anda di atas untuk menampilkan daftar soal.</p>`;
       openModal("reuseQuestionModal");
     });
 
@@ -281,6 +291,13 @@ async function initBankSoalPage() {
         container.innerHTML = "";
         return;
       }
+
+      const sourceBank = cachedBanks.find((b) => b.id === sourceId);
+      if (!sourceBank || !canManageBank(sourceBank)) {
+        container.innerHTML = `<p style="font-size: 13px; color: #B91C1C;">Anda tidak memiliki akses ke bank soal sumber ini.</p>`;
+        return;
+      }
+
       container.innerHTML = `<p style="font-size: 13px;">Memuat soal dari bank sumber...</p>`;
       const qSnap = await getDocs(query(collection(db, "questions"), where("bankId", "==", sourceId)));
       if (qSnap.empty) {
@@ -411,7 +428,6 @@ function bindLiveImagePreview(inputEl, previewBoxId, maxHeight = 140) {
 
   if (!inputEl.dataset.previewBound) {
     inputEl.dataset.previewBound = "true";
-    // Izinkan jalur relatif lokal seperti assets/img/soal/gambar1.png
     inputEl.type = "text";
     inputEl.placeholder = "https://... atau assets/img/soal/gambar.png";
     inputEl.addEventListener("input", updatePreview);
@@ -426,7 +442,6 @@ function setupMainImagePreview() {
   bindLiveImagePreview(mainImgInput, "qGambarPreviewBox", 160);
 }
 
-// Tambahkan kotak input URL Gambar di bawah masing-masing opsi A-E
 function ensureOptionImageInputs() {
   const letters = ["A", "B", "C", "D", "E"];
   letters.forEach((ltr) => {
@@ -678,10 +693,21 @@ async function exportQuestionsToExcel(btnEl) {
   }
 }
 
+// ==========================================================================
+// MUAT DAFTAR BANK SOAL (ISOLASI PER GURU, ADMIN MELIHAT SEMUA)
+// ==========================================================================
 async function loadQuestionBanks() {
+  const bankQuery = isAdminUser()
+    ? collection(db, "question_banks")
+    : query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid));
+
+  const questionQuery = isAdminUser()
+    ? collection(db, "questions")
+    : query(collection(db, "questions"), where("createdBy", "==", currentUser.uid));
+
   const [bankSnap, qSnap] = await Promise.all([
-    getDocs(collection(db, "question_banks")),
-    getDocs(collection(db, "questions"))
+    getDocs(bankQuery),
+    getDocs(questionQuery)
   ]);
 
   const realCountMap = {};
@@ -697,6 +723,8 @@ async function loadQuestionBanks() {
 
   bankSnap.forEach((d) => {
     const data = d.data();
+    if (!canManageBank(data)) return;
+
     const realCount = realCountMap[d.id] || 0;
     cachedBanks.push({ id: d.id, ...data, jumlahSoal: realCount });
 
@@ -706,6 +734,8 @@ async function loadQuestionBanks() {
       );
     }
   });
+
+  cachedBanks.sort((a, b) => (a.judulBank || "").localeCompare(b.judulBank || ""));
 
   if (syncPromises.length > 0) {
     await Promise.all(syncPromises);
@@ -726,10 +756,13 @@ function renderBanksGrid() {
   );
 
   if (filtered.length === 0) {
+    const emptyMsg = isAdminUser()
+      ? 'Belum ada Bank Soal pada filter ini. Klik "+ Buat Bank Soal Baru" untuk memulai.'
+      : 'Belum ada Bank Soal milik Anda pada filter ini. Klik "+ Buat Bank Soal Baru" untuk membuat bank soal pribadi Anda.';
     grid.innerHTML = `
       <div class="alert-box alert-info" style="grid-column: 1 / -1; margin-bottom: 0;">
         <i class="ri-folder-info-line"></i>
-        <span>Belum ada Bank Soal pada filter ini. Klik "+ Buat Bank Soal Baru" untuk memulai.</span>
+        <span>${emptyMsg}</span>
       </div>`;
     return;
   }
@@ -769,7 +802,10 @@ window.openBankQuestions = async (bankId) => {
 
 async function openBankDetail(bankId) {
   const bank = cachedBanks.find((b) => b.id === bankId);
-  if (!bank) return;
+  if (!bank || !canManageBank(bank)) {
+    alert("Anda tidak memiliki akses untuk membuka bank soal ini.");
+    return;
+  }
   activeBank = bank;
 
   const section = document.getElementById("selectedBankSection");
@@ -895,6 +931,7 @@ function resetQuestionForm() {
 }
 
 window.editQuestionItem = (qId) => {
+  if (!activeBank || !canManageBank(activeBank)) return;
   const q = activeBankQuestions.find((item) => item.id === qId);
   if (!q) return;
 
@@ -944,7 +981,7 @@ window.editQuestionItem = (qId) => {
 };
 
 window.deleteQuestionItem = async (qId) => {
-  if (!activeBank) return;
+  if (!activeBank || !canManageBank(activeBank)) return;
   if (!confirm("Hapus butir soal ini beserta kunci jawabannya secara permanen?")) return;
   try {
     await deleteDoc(doc(db, "questions", qId, "private", "answer_key"));
@@ -960,6 +997,11 @@ window.deleteQuestionItem = async (qId) => {
 };
 
 window.deleteBankItem = async (bankId, judul) => {
+  const bank = cachedBanks.find((b) => b.id === bankId);
+  if (!bank || !canManageBank(bank)) {
+    alert("Anda hanya dapat menghapus bank soal milik Anda sendiri.");
+    return;
+  }
   if (!confirm(`Hapus wadah bank soal "${judul}"?`)) return;
   try {
     await deleteDoc(doc(db, "question_banks", bankId));
