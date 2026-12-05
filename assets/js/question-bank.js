@@ -1,5 +1,5 @@
 // ==========================================================================
-// E-EXAM SMKN 1 JONGGAT - QUESTION BANK, EXPORT EXCEL & PROTECTED KEY MODULE
+// E-EXAM SMKN 1 JONGGAT - QUESTION BANK, EXPORT EXCEL & LIVE IMAGE PREVIEW
 // Dikembangkan oleh Sahroni
 // ==========================================================================
 
@@ -26,6 +26,22 @@ let cachedBanks = [];
 let activeBank = null;
 let activeBankQuestions = [];
 
+// Konversi otomatis link berbagi Google Drive menjadi direct image link
+function normalizeDirectImageUrl(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url) return "";
+
+  const driveFileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (driveFileMatch) {
+    return `https://lh3.googleusercontent.com/d/${driveFileMatch[1]}`;
+  }
+  const driveOpenMatch = url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+  if (driveOpenMatch) {
+    return `https://lh3.googleusercontent.com/d/${driveOpenMatch[1]}`;
+  }
+  return url;
+}
+
 // Pastikan pustaka SheetJS (Excel) tersedia sebelum membuat file .xlsx
 async function ensureXlsxReady() {
   if (typeof window.XLSX !== "undefined") return true;
@@ -41,7 +57,6 @@ async function ensureXlsxReady() {
 document.addEventListener("app:userReady", async (e) => {
   currentUser = e.detail;
 
-  // Normalisasi nama halaman agar tetap terbaca baik dengan atau tanpa ".html" di Netlify
   const rawPage = window.location.pathname.split("/").pop() || "";
   const page = rawPage.endsWith(".html") ? rawPage : `${rawPage}.html`;
 
@@ -70,7 +85,9 @@ async function initBankSoalPage() {
 
   filterMapel.addEventListener("change", renderBanksGrid);
 
-  // Pasang tombol Export Soal (Excel) tepat di samping tombol Import Soal
+  // Pasang pratinjau gambar langsung, kolom URL gambar opsi A-E & tombol Export Excel
+  setupMainImagePreview();
+  ensureOptionImageInputs();
   setupExportExcelButton();
 
   // 2. Simpan Wadah Bank Soal Baru
@@ -124,7 +141,7 @@ async function initBankSoalPage() {
     const tipeSoal = document.getElementById("qTypeSelect").value;
     const bobot = parseFloat(document.getElementById("qBobot").value) || 1;
     const pertanyaan = document.getElementById("qPertanyaan").value.trim();
-    const gambarUrl = document.getElementById("qGambarUrl").value.trim() || null;
+    const gambarUrl = normalizeDirectImageUrl(document.getElementById("qGambarUrl").value) || null;
     const pembahasan = document.getElementById("qPembahasan").value.trim();
 
     let pilihan = [];
@@ -134,14 +151,26 @@ async function initBankSoalPage() {
     if (tipeSoal === "pg" || tipeSoal === "pg_kompleks") {
       const letters = ["A", "B", "C", "D", "E"];
       letters.forEach((ltr) => {
-        const teks = document.getElementById(`opt${ltr}`).value.trim();
-        if (teks) {
-          pilihan.push({ id: ltr, teks });
+        let teks = document.getElementById(`opt${ltr}`).value.trim();
+        let optGambar =
+          normalizeDirectImageUrl(document.getElementById(`optImg${ltr}`)?.value || "") || null;
+
+        if (
+          !optGambar &&
+          (/^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg)(\?\S*)?$/i.test(teks) ||
+            /^https:\/\/(drive\.google\.com|lh3\.googleusercontent\.com)\/\S+$/i.test(teks))
+        ) {
+          optGambar = normalizeDirectImageUrl(teks);
+          teks = "";
+        }
+
+        if (teks || optGambar) {
+          pilihan.push({ id: ltr, teks, gambarUrl: optGambar });
         }
       });
 
       if (pilihan.length < 2) {
-        alert("Minimal harus mengisi 2 pilihan jawaban.");
+        alert("Minimal harus mengisi 2 pilihan jawaban (teks atau gambar).");
         return;
       }
 
@@ -181,7 +210,6 @@ async function initBankSoalPage() {
       kunciJawaban = null;
     }
 
-    // Data Soal Publik (TANPA KUNCI JAWABAN & TANPA PEMBAHASAN)
     const publicQuestionData = {
       bankId: activeBank.id,
       subjectId: activeBank.subjectId,
@@ -194,7 +222,6 @@ async function initBankSoalPage() {
       updatedAt: serverTimestamp()
     };
 
-    // Data Kunci Jawaban Terproteksi (HANYA BISA DIBACA GURU/ADMIN/SERVER)
     const privateAnswerData = {
       kunciJawaban,
       variasiIsian,
@@ -341,6 +368,98 @@ async function initBankSoalPage() {
 }
 
 // ==========================================================================
+// PRATINJAU GAMBAR LANGSUNG DI MODAL SOAL & OPSI A-E
+// ==========================================================================
+function bindLiveImagePreview(inputEl, previewBoxId, maxHeight = 140) {
+  if (!inputEl) return;
+  let box = document.getElementById(previewBoxId);
+  if (!box) {
+    box = document.createElement("div");
+    box.id = previewBoxId;
+    box.style.cssText = "margin-top: 6px; font-size: 12px;";
+    inputEl.insertAdjacentElement("afterend", box);
+  }
+
+  const updatePreview = () => {
+    const normalized = normalizeDirectImageUrl(inputEl.value);
+    if (!normalized) {
+      box.innerHTML = "";
+      return;
+    }
+
+    if (normalized !== inputEl.value.trim()) {
+      inputEl.value = normalized;
+    }
+
+    box.innerHTML = `<span style="color: #0369A1;">Memeriksa tampilan gambar...</span>`;
+    const img = new Image();
+    img.onload = () => {
+      box.innerHTML = `
+        <div style="display: inline-flex; flex-direction: column; gap: 4px; padding: 6px; background: #F0FDF4; border: 1px solid #86EFAC; border-radius: 8px;">
+          <img src="${escapeHtml(normalized)}" alt="Pratinjau" style="max-height: ${maxHeight}px; max-width: 100%; border-radius: 6px; object-fit: contain;" />
+          <span style="color: #15803D; font-weight: 600;">✓ Gambar valid &amp; siap tampil di layar siswa</span>
+        </div>`;
+    };
+    img.onerror = () => {
+      box.innerHTML = `
+        <div style="padding: 6px 10px; background: #FEF2F2; border: 1px solid #FCA5A5; border-radius: 6px; color: #B91C1C;">
+          ⚠ <strong>Gambar gagal dimuat!</strong> Pastikan memakai <em>Direct Link</em> (.jpg/.png), izin Google Drive publik, atau jalur lokal <code>assets/img/soal/...</code>.
+        </div>`;
+    };
+    img.src = normalized;
+  };
+
+  if (!inputEl.dataset.previewBound) {
+    inputEl.dataset.previewBound = "true";
+    // Izinkan jalur relatif lokal seperti assets/img/soal/gambar1.png
+    inputEl.type = "text";
+    inputEl.placeholder = "https://... atau assets/img/soal/gambar.png";
+    inputEl.addEventListener("input", updatePreview);
+    inputEl.addEventListener("change", updatePreview);
+  }
+
+  updatePreview();
+}
+
+function setupMainImagePreview() {
+  const mainImgInput = document.getElementById("qGambarUrl");
+  bindLiveImagePreview(mainImgInput, "qGambarPreviewBox", 160);
+}
+
+// Tambahkan kotak input URL Gambar di bawah masing-masing opsi A-E
+function ensureOptionImageInputs() {
+  const letters = ["A", "B", "C", "D", "E"];
+  letters.forEach((ltr) => {
+    const textInput = document.getElementById(`opt${ltr}`);
+    if (!textInput) return;
+
+    let imgInput = document.getElementById(`optImg${ltr}`);
+    if (!imgInput) {
+      imgInput = document.createElement("input");
+      imgInput.type = "text";
+      imgInput.id = `optImg${ltr}`;
+      imgInput.className = textInput.className || "form-control";
+      imgInput.placeholder = `URL Gambar Opsi ${ltr} (Opsional)`;
+      imgInput.style.fontSize = "12.5px";
+
+      const parent = textInput.parentElement;
+      if (parent && window.getComputedStyle(parent).display === "flex") {
+        const stack = document.createElement("div");
+        stack.style.cssText = "flex: 1; display: flex; flex-direction: column; gap: 6px;";
+        parent.insertBefore(stack, textInput);
+        stack.appendChild(textInput);
+        stack.appendChild(imgInput);
+      } else {
+        imgInput.style.marginTop = "6px";
+        textInput.insertAdjacentElement("afterend", imgInput);
+      }
+    }
+
+    bindLiveImagePreview(imgInput, `optImgPreview${ltr}`, 100);
+  });
+}
+
+// ==========================================================================
 // FITUR EXPORT SOAL KE FILE EXCEL (.XLSX)
 // ==========================================================================
 function setupExportExcelButton() {
@@ -348,9 +467,9 @@ function setupExportExcelButton() {
 
   if (!exportBtn) {
     const importBtn =
+      document.getElementById("btnOpenImportExcelModal") ||
       document.getElementById("btnOpenImportQuestionModal") ||
       document.getElementById("btnOpenImportModal") ||
-      document.getElementById("btnImportSoal") ||
       Array.from(document.querySelectorAll("button")).find((b) =>
         /import/i.test(b.textContent || "")
       );
@@ -372,7 +491,6 @@ function setupExportExcelButton() {
       }
     }
   } else {
-    // Pastikan kelas btn-sm selalu terpasang agar tinggi tombol sejajar
     exportBtn.classList.add("btn", "btn-outline", "btn-sm");
   }
 
@@ -384,9 +502,14 @@ function setupExportExcelButton() {
 
 function mapQuestionToExcelRow(q, index, bankTitle = "") {
   const optMap = {};
+  const optImgMap = {};
   if (Array.isArray(q.pilihan)) {
     q.pilihan.forEach((p) => {
-      if (p?.id) optMap[String(p.id).toUpperCase()] = p.teks || "";
+      if (p?.id) {
+        const key = String(p.id).toUpperCase();
+        optMap[key] = p.teks || "";
+        optImgMap[key] = p.gambarUrl || "";
+      }
     });
   }
 
@@ -411,10 +534,15 @@ function mapQuestionToExcelRow(q, index, bankTitle = "") {
   row["Tipe_Soal"] = q.tipeSoal || "pg";
   row["Pertanyaan"] = q.pertanyaan || "";
   row["Opsi_A"] = optMap.A || "";
+  row["Opsi_A_Gambar"] = optImgMap.A || "";
   row["Opsi_B"] = optMap.B || "";
+  row["Opsi_B_Gambar"] = optImgMap.B || "";
   row["Opsi_C"] = optMap.C || "";
+  row["Opsi_C_Gambar"] = optImgMap.C || "";
   row["Opsi_D"] = optMap.D || "";
+  row["Opsi_D_Gambar"] = optImgMap.D || "";
   row["Opsi_E"] = optMap.E || "";
+  row["Opsi_E_Gambar"] = optImgMap.E || "";
   row["Kunci_Jawaban"] = kunciStr;
   row["Bobot"] = Number(q.bobot) || 1;
   row["Pembahasan"] = q.privateData?.pembahasan || "";
@@ -441,7 +569,6 @@ async function exportQuestionsToExcel(btnEl) {
     const dateStamp = new Date().toISOString().slice(0, 10);
     const wb = window.XLSX.utils.book_new();
 
-    // KASUS 1: Guru/Admin sedang membuka detail satu Bank Soal tertentu
     if (activeBank) {
       let questionsToExport = activeBankQuestions;
 
@@ -467,20 +594,6 @@ async function exportQuestionsToExcel(btnEl) {
 
       const rows = questionsToExport.map((q, idx) => mapQuestionToExcelRow(q, idx));
       const wsSoal = window.XLSX.utils.json_to_sheet(rows);
-      wsSoal["!cols"] = [
-        { wch: 6 },  // No
-        { wch: 15 }, // Tipe_Soal
-        { wch: 52 }, // Pertanyaan
-        { wch: 24 }, // Opsi_A
-        { wch: 24 }, // Opsi_B
-        { wch: 24 }, // Opsi_C
-        { wch: 24 }, // Opsi_D
-        { wch: 24 }, // Opsi_E
-        { wch: 18 }, // Kunci_Jawaban
-        { wch: 8 },  // Bobot
-        { wch: 36 }, // Pembahasan
-        { wch: 28 }  // Gambar_URL
-      ];
       window.XLSX.utils.book_append_sheet(wb, wsSoal, "Daftar_Soal");
 
       const infoRows = [
@@ -492,7 +605,6 @@ async function exportQuestionsToExcel(btnEl) {
         { Keterangan: "Tanggal Backup", Detail: new Date().toLocaleString("id-ID") }
       ];
       const wsInfo = window.XLSX.utils.json_to_sheet(infoRows);
-      wsInfo["!cols"] = [{ wch: 22 }, { wch: 45 }];
       window.XLSX.utils.book_append_sheet(wb, wsInfo, "Info_Bank_Soal");
 
       const safeTitle = (activeBank.judulBank || "Bank_Soal")
@@ -502,7 +614,6 @@ async function exportQuestionsToExcel(btnEl) {
       return;
     }
 
-    // KASUS 2: Belum membuka kartu spesifik -> Export semua Bank Soal sesuai filter mata pelajaran
     const filterMapel = document.getElementById("filterBankMapel")?.value || "all";
     const targetBanks = cachedBanks.filter(
       (b) => filterMapel === "all" || b.subjectId === filterMapel
@@ -534,7 +645,6 @@ async function exportQuestionsToExcel(btnEl) {
         allCombinedRows.push(mapQuestionToExcelRow(q, idx, bank.judulBank));
       });
 
-      // Buat sheet terpisah untuk masing-masing bank soal
       let baseSheetName = (bank.judulBank || "Bank_Soal")
         .replace(/[:\\/?*\[\]]/g, " ")
         .trim()
@@ -548,20 +658,6 @@ async function exportQuestionsToExcel(btnEl) {
 
       const bankRows = bankQuestions.map((q, idx) => mapQuestionToExcelRow(q, idx));
       const wsBank = window.XLSX.utils.json_to_sheet(bankRows);
-      wsBank["!cols"] = [
-        { wch: 6 },
-        { wch: 15 },
-        { wch: 52 },
-        { wch: 24 },
-        { wch: 24 },
-        { wch: 24 },
-        { wch: 24 },
-        { wch: 24 },
-        { wch: 18 },
-        { wch: 8 },
-        { wch: 36 },
-        { wch: 28 }
-      ];
       window.XLSX.utils.book_append_sheet(wb, wsBank, sheetName);
     }
 
@@ -571,23 +667,7 @@ async function exportQuestionsToExcel(btnEl) {
     }
 
     const wsAll = window.XLSX.utils.json_to_sheet(allCombinedRows);
-    wsAll["!cols"] = [
-      { wch: 28 }, // Bank_Soal
-      { wch: 6 },  // No
-      { wch: 15 }, // Tipe_Soal
-      { wch: 52 }, // Pertanyaan
-      { wch: 24 }, // Opsi_A
-      { wch: 24 }, // Opsi_B
-      { wch: 24 }, // Opsi_C
-      { wch: 24 }, // Opsi_D
-      { wch: 24 }, // Opsi_E
-      { wch: 18 }, // Kunci_Jawaban
-      { wch: 8 },  // Bobot
-      { wch: 36 }, // Pembahasan
-      { wch: 28 }  // Gambar_URL
-    ];
     window.XLSX.utils.book_append_sheet(wb, wsAll, "Semua_Soal");
-
     window.XLSX.writeFile(wb, `Backup_Bank_Soal_SMKN1Jonggat_${dateStamp}.xlsx`);
   } catch (err) {
     console.error("Gagal meng-export soal ke Excel:", err);
@@ -599,7 +679,6 @@ async function exportQuestionsToExcel(btnEl) {
 }
 
 async function loadQuestionBanks() {
-  // Muat wadah bank soal dan hitung jumlah butir soal riil dari koleksi questions
   const [bankSnap, qSnap] = await Promise.all([
     getDocs(collection(db, "question_banks")),
     getDocs(collection(db, "questions"))
@@ -714,7 +793,6 @@ async function openBankDetail(bankId) {
     });
   }
 
-  // Pastikan hitungan pada kartu bank soal langsung sinkron dengan isi detail
   if ((bank.jumlahSoal || 0) !== activeBankQuestions.length) {
     bank.jumlahSoal = activeBankQuestions.length;
     renderBanksGrid();
@@ -736,16 +814,23 @@ async function openBankDetail(bankId) {
     .map((q, idx) => {
       const keyVal = q.privateData?.kunciJawaban;
       const keyDisplay = Array.isArray(keyVal) ? keyVal.join(", ") : keyVal || "Koreksi Manual Guru";
+      const safeMainImg = normalizeDirectImageUrl(q.gambarUrl);
       const optionsHtml =
         (q.tipeSoal === "pg" || q.tipeSoal === "pg_kompleks") && Array.isArray(q.pilihan)
-          ? `<div style="display: grid; gap: 4px; margin: 10px 0; padding-left: 10px;">
+          ? `<div style="display: grid; gap: 6px; margin: 10px 0; padding-left: 10px;">
               ${q.pilihan
             .map((opt) => {
               const isCorrect = Array.isArray(keyVal)
                 ? keyVal.includes(opt.id)
                 : keyVal === opt.id;
+              const optText = opt.teks ? ` ${escapeHtml(opt.teks)}` : "";
+              const safeOptImg = normalizeDirectImageUrl(opt.gambarUrl);
+              const optImg = safeOptImg
+                ? `<br><img src="${escapeHtml(safeOptImg)}" alt="Gambar Opsi ${opt.id}" onerror="this.outerHTML='<span style=&quot;display:inline-block;margin-top:4px;font-size:12px;color:#B91C1C;&quot;>⚠ Gambar opsi gagal dimuat (periksa link)</span>'" style="max-height: 110px; border-radius: 6px; margin-top: 4px; border: 1px solid #CBD5E1;" />`
+                : "";
               return `<div style="font-size: 13.5px; color: ${isCorrect ? "#047857" : "var(--text-secondary)"}; font-weight: ${isCorrect ? "700" : "400"};">
-                    ${opt.id}. ${escapeHtml(opt.teks)} ${isCorrect ? "✓" : ""}
+                    ${opt.id}.${optText} ${isCorrect ? "✓" : ""}
+                    ${optImg}
                   </div>`;
             })
             .join("")}
@@ -770,7 +855,10 @@ async function openBankDetail(bankId) {
             </div>
           </div>
           <p style="font-size: 14.5px; font-weight: 600; color: var(--navy-900); white-space: pre-line;">${escapeHtml(q.pertanyaan)}</p>
-          ${q.gambarUrl ? `<img src="${escapeHtml(q.gambarUrl)}" alt="Lampiran Soal" style="max-height: 180px; border-radius: 8px; margin-top: 8px;" />` : ""}
+          ${safeMainImg
+          ? `<img src="${escapeHtml(safeMainImg)}" alt="Lampiran Soal" onerror="this.outerHTML='<div style=&quot;margin-top:8px;padding:8px 12px;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;font-size:12.5px;color:#B91C1C;&quot;>⚠ Gambar lampiran gagal dimuat dari URL. Klik Edit untuk mengganti dengan Direct Link gambar yang valid.</div>'" style="max-height: 180px; border-radius: 8px; margin-top: 8px;" />`
+          : ""
+        }
           ${optionsHtml}
           <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed #CBD5E1; font-size: 12.5px; color: #065F46;">
             <strong><i class="ri-lock-password-line"></i> Kunci Terproteksi:</strong> ${escapeHtml(keyDisplay)}
@@ -782,12 +870,25 @@ async function openBankDetail(bankId) {
 }
 
 function resetQuestionForm() {
+  setupMainImagePreview();
+  ensureOptionImageInputs();
   document.getElementById("editQuestionId").value = "";
   document.getElementById("questionModalTitle").textContent = "Tambah Butir Soal Baru";
   document.getElementById("questionForm").reset();
   document.getElementById("qTypeSelect").value = "pg";
   document.getElementById("qBobot").value = "2";
   document.querySelectorAll(".key-check").forEach((cb) => (cb.checked = false));
+
+  const mainPrev = document.getElementById("qGambarPreviewBox");
+  if (mainPrev) mainPrev.innerHTML = "";
+
+  ["A", "B", "C", "D", "E"].forEach((ltr) => {
+    const imgEl = document.getElementById(`optImg${ltr}`);
+    if (imgEl) imgEl.value = "";
+    const optPrev = document.getElementById(`optImgPreview${ltr}`);
+    if (optPrev) optPrev.innerHTML = "";
+  });
+
   document.getElementById("pgOptionsSection").classList.remove("hidden");
   document.getElementById("bsKeySection").classList.add("hidden");
   document.getElementById("isianKeySection").classList.add("hidden");
@@ -803,7 +904,11 @@ window.editQuestionItem = (qId) => {
   document.getElementById("qTypeSelect").value = q.tipeSoal;
   document.getElementById("qBobot").value = q.bobot || 1;
   document.getElementById("qPertanyaan").value = q.pertanyaan || "";
-  document.getElementById("qGambarUrl").value = q.gambarUrl || "";
+
+  const mainUrlEl = document.getElementById("qGambarUrl");
+  mainUrlEl.value = q.gambarUrl || "";
+  mainUrlEl.dispatchEvent(new Event("change"));
+
   document.getElementById("qPembahasan").value = q.privateData?.pembahasan || "";
 
   document.getElementById("pgOptionsSection").classList.toggle(
@@ -818,7 +923,12 @@ window.editQuestionItem = (qId) => {
   if ((q.tipeSoal === "pg" || q.tipeSoal === "pg_kompleks") && Array.isArray(q.pilihan)) {
     q.pilihan.forEach((opt) => {
       const inputEl = document.getElementById(`opt${opt.id}`);
-      if (inputEl) inputEl.value = opt.teks;
+      if (inputEl) inputEl.value = opt.teks || "";
+      const imgEl = document.getElementById(`optImg${opt.id}`);
+      if (imgEl) {
+        imgEl.value = opt.gambarUrl || "";
+        imgEl.dispatchEvent(new Event("change"));
+      }
     });
     document.querySelectorAll(".key-check").forEach((cb) => {
       cb.checked = Array.isArray(keyVal) ? keyVal.includes(cb.value) : keyVal === cb.value;
