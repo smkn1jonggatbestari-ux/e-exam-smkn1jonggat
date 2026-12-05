@@ -40,28 +40,45 @@ document.addEventListener("app:userReady", async (e) => {
 });
 
 // ==========================================================================
-// A. DASHBOARD GURU
+// A. DASHBOARD GURU (ISOLASI STATISTIK & DATA PER GURU)
 // ==========================================================================
 async function initGuruDashboard() {
   try {
-    // Semua bank soal (termasuk yang dibuat Admin) dapat diakses oleh Guru
-    const banksQuery = collection(db, "question_banks");
+    const isGuru = currentUser.role === "guru";
 
-    const examsQuery =
-      currentUser.role === "guru"
-        ? query(collection(db, "exams"), where("createdBy", "==", currentUser.uid))
-        : collection(db, "exams");
+    // Filter Bank Soal, Butir Soal & Ujian hanya milik guru yang sedang login
+    const banksQuery = isGuru
+      ? query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid))
+      : collection(db, "question_banks");
 
-    const [banksSnap, examsSnap, subjectsSnap, classesSnap] = await Promise.all([
+    const questionsQuery = isGuru
+      ? query(collection(db, "questions"), where("createdBy", "==", currentUser.uid))
+      : collection(db, "questions");
+
+    const examsQuery = isGuru
+      ? query(collection(db, "exams"), where("createdBy", "==", currentUser.uid))
+      : collection(db, "exams");
+
+    const [banksSnap, questionsSnap, examsSnap, subjectsSnap, classesSnap] = await Promise.all([
       getDocs(banksQuery),
+      getDocs(questionsQuery),
       getDocs(examsQuery),
       getDocs(collection(db, "subjects")),
       getDocs(collection(db, "classes"))
     ]);
 
-    let totalButir = 0;
+    const myBankIds = new Set();
     banksSnap.forEach((d) => {
-      totalButir += d.data().jumlahSoal || 0;
+      myBankIds.add(d.id);
+    });
+
+    // Hitung jumlah butir soal aktual di dalam Bank Soal milik guru tersebut
+    let totalButir = 0;
+    questionsSnap.forEach((d) => {
+      const qData = d.data();
+      if (!qData.bankId || myBankIds.has(qData.bankId)) {
+        totalButir++;
+      }
     });
 
     const subjectMap = {};
@@ -118,7 +135,7 @@ async function initGuruDashboard() {
     let queueCount = 0;
     resultsSnap.forEach((d) => {
       const r = d.data();
-      if (currentUser.role === "guru" && !myExamIds.includes(r.examId)) return;
+      if (isGuru && !myExamIds.includes(r.examId)) return;
       queueCount++;
       const student = userMap[r.studentUid] || {};
       const exam = examMap[r.examId] || {};
@@ -147,10 +164,15 @@ async function initGuruDashboard() {
 // ==========================================================================
 async function initUjianPage() {
   try {
+    const isGuru = currentUser.role === "guru";
+    const banksQuery = isGuru
+      ? query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid))
+      : collection(db, "question_banks");
+
     const [subSnap, clsSnap, bankSnap] = await Promise.all([
       getDocs(collection(db, "subjects")),
       getDocs(collection(db, "classes")),
-      getDocs(collection(db, "question_banks"))
+      getDocs(banksQuery)
     ]);
 
     cachedSubjects = [];
@@ -163,6 +185,7 @@ async function initUjianPage() {
 
     cachedBanks = [];
     bankSnap.forEach((d) => cachedBanks.push({ id: d.id, ...d.data() }));
+    cachedBanks.sort((a, b) => (a.judulBank || "").localeCompare(b.judulBank || ""));
 
     document.getElementById("examSubjectId").innerHTML =
       `<option value="">-- Pilih Mata Pelajaran --</option>` +
