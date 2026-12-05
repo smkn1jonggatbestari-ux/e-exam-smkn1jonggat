@@ -1,5 +1,6 @@
 // ==========================================================================
 // E-EXAM SMKN 1 JONGGAT - IMPORT BUTIR SOAL DARI EXCEL (.XLSX / .XLS / .CSV)
+// Mendukung Gambar Soal Utama & Gambar Opsi Jawaban A-E
 // Dikembangkan oleh Sahroni
 // ==========================================================================
 
@@ -10,6 +11,8 @@ import {
   doc,
   getDocs,
   setDoc,
+  updateDoc,
+  increment,
   query,
   where,
   serverTimestamp
@@ -60,7 +63,7 @@ function injectImportExcelUI() {
           </div>
           <div class="modal-body">
             <div class="alert-box alert-info" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-              <span>Gunakan format kolom standar Excel agar seluruh tipe soal terbaca otomatis.</span>
+              <span>Gunakan format kolom standar Excel agar seluruh tipe soal &amp; gambar opsi terbaca otomatis.</span>
               <button type="button" class="btn btn-outline btn-sm" id="btnDownloadTemplateSoal">
                 <i class="ri-download-2-line"></i> Unduh Template Excel (.xlsx)
               </button>
@@ -87,6 +90,7 @@ function injectImportExcelUI() {
                     <th>Baris</th>
                     <th>Tipe</th>
                     <th>Pertanyaan</th>
+                    <th>Gambar</th>
                     <th>Kunci</th>
                     <th>Bobot</th>
                     <th>Status</th>
@@ -132,7 +136,9 @@ async function loadAvailableBanks() {
     const snap = await getDocs(banksQuery);
     banksList = [];
     snap.forEach((d) => banksList.push({ id: d.id, ...d.data() }));
-    banksList.sort((a, b) => (a.namaBank || "").localeCompare(b.namaBank || ""));
+    banksList.sort((a, b) =>
+      (a.namaBank || a.judulBank || "").localeCompare(b.namaBank || b.judulBank || "")
+    );
 
     if (banksList.length === 0) {
       selectEl.innerHTML = `<option value="">-- Belum ada Bank Soal. Buat Bank Soal dulu --</option>`;
@@ -145,13 +151,23 @@ async function loadAvailableBanks() {
         .map((b) => `<option value="${b.id}">${escapeHtml(b.namaBank || b.judulBank || b.id)}</option>`)
         .join("");
 
-    // Otomatis pilih bank soal jika di halaman utama sedang ada bank soal yang dipilih
+    // Otomatis pilih bank soal jika di halaman utama sedang ada bank soal yang dibuka
     const activeBankInput =
       document.getElementById("activeBankId") ||
       document.getElementById("selectedBankId") ||
       document.getElementById("filterBankSoal");
     if (activeBankInput && activeBankInput.value) {
       selectEl.value = activeBankInput.value;
+    } else {
+      const selectedTitleEl = document.getElementById("selectedBankTitle");
+      const selectedSection = document.getElementById("selectedBankSection");
+      if (selectedTitleEl && selectedSection && !selectedSection.classList.contains("hidden")) {
+        const titleText = selectedTitleEl.textContent || "";
+        const matchedBank = banksList.find((b) =>
+          titleText.startsWith(b.judulBank || b.namaBank || "___")
+        );
+        if (matchedBank) selectEl.value = matchedBank.id;
+      }
     }
   } catch (err) {
     console.error("Gagal memuat bank soal untuk import:", err);
@@ -185,76 +201,206 @@ function downloadExcelTemplate() {
 
   const templateRows = [
     {
-      TIPE_SOAL: "pg",
-      PERTANYAAN: "Perangkat jaringan yang berfungsi menghubungkan dua jaringan berbeda segmen IP adalah...",
-      OPSI_A: "Switch",
-      OPSI_B: "Router",
-      OPSI_C: "Access Point",
-      OPSI_D: "Repeater",
-      OPSI_E: "Hub",
-      KUNCI_JAWABAN: "B",
-      BOBOT: 2,
-      PEMBAHASAN: "Router bekerja pada layer 3 OSI untuk merutekan paket antar jaringan berbeda.",
-      GAMBAR_URL: ""
+      No: 1,
+      Tipe_Soal: "pg",
+      Pertanyaan:
+        "Perhatikan topologi jaringan pada gambar lampiran. Perangkat yang berfungsi menghubungkan dua jaringan berbeda segmen IP adalah...",
+      Opsi_A: "Switch Unmanaged",
+      Opsi_A_Gambar: "",
+      Opsi_B: "Router",
+      Opsi_B_Gambar: "",
+      Opsi_C: "Access Point",
+      Opsi_C_Gambar: "",
+      Opsi_D: "Repeater",
+      Opsi_D_Gambar: "",
+      Opsi_E: "Hub",
+      Opsi_E_Gambar: "",
+      Kunci_Jawaban: "B",
+      Bobot: 2,
+      Pembahasan: "Router bekerja pada layer 3 OSI untuk merutekan paket antar jaringan berbeda.",
+      Gambar_URL: "https://i.ibb.co/contoh/topologi-jaringan.png"
     },
     {
-      TIPE_SOAL: "pg_kompleks",
-      PERTANYAAN: "Manakah yang termasuk sistem operasi berbasis Linux? (Pilih lebih dari satu)",
-      OPSI_A: "Ubuntu Server",
-      OPSI_B: "Windows 11",
-      OPSI_C: "Debian",
-      OPSI_D: "macOS",
-      OPSI_E: "CentOS",
-      KUNCI_JAWABAN: "A, C, E",
-      BOBOT: 3,
-      PEMBAHASAN: "Ubuntu, Debian, dan CentOS merupakan distribusi Linux.",
-      GAMBAR_URL: ""
+      No: 2,
+      Tipe_Soal: "pg",
+      Pertanyaan:
+        "Manakah di antara simbol komponen elektronika berikut yang merupakan simbol Dioda Zener?",
+      Opsi_A: "Simbol A",
+      Opsi_A_Gambar: "https://i.ibb.co/contoh/opsi-a.png",
+      Opsi_B: "Simbol B",
+      Opsi_B_Gambar: "https://i.ibb.co/contoh/opsi-b-zener.png",
+      Opsi_C: "Simbol C",
+      Opsi_C_Gambar: "https://i.ibb.co/contoh/opsi-c.png",
+      Opsi_D: "Simbol D",
+      Opsi_D_Gambar: "https://i.ibb.co/contoh/opsi-d.png",
+      Opsi_E: "Simbol E",
+      Opsi_E_Gambar: "https://i.ibb.co/contoh/opsi-e.png",
+      Kunci_Jawaban: "B",
+      Bobot: 2,
+      Pembahasan: "Dioda Zener memiliki garis katoda berbentuk menyerupai huruf Z.",
+      Gambar_URL: ""
     },
     {
-      TIPE_SOAL: "benar_salah",
-      PERTANYAAN: "Alamat IP 192.168.1.1 termasuk dalam kategori IP Private kelas C.",
-      OPSI_A: "",
-      OPSI_B: "",
-      OPSI_C: "",
-      OPSI_D: "",
-      OPSI_E: "",
-      KUNCI_JAWABAN: "BENAR",
-      BOBOT: 1,
-      PEMBAHASAN: "Rentang 192.168.0.0 - 192.168.255.255 adalah IP Private kelas C.",
-      GAMBAR_URL: ""
+      No: 3,
+      Tipe_Soal: "pg_kompleks",
+      Pertanyaan: "Manakah yang termasuk sistem operasi berbasis Linux? (Pilih lebih dari satu)",
+      Opsi_A: "Ubuntu Server",
+      Opsi_A_Gambar: "",
+      Opsi_B: "Windows 11",
+      Opsi_B_Gambar: "",
+      Opsi_C: "Debian",
+      Opsi_C_Gambar: "",
+      Opsi_D: "macOS",
+      Opsi_D_Gambar: "",
+      Opsi_E: "CentOS",
+      Opsi_E_Gambar: "",
+      Kunci_Jawaban: "A, C, E",
+      Bobot: 3,
+      Pembahasan: "Ubuntu, Debian, dan CentOS merupakan distribusi Linux.",
+      Gambar_URL: ""
     },
     {
-      TIPE_SOAL: "isian_singkat",
-      PERTANYAAN: "Protokol standar yang digunakan untuk mengamankan lalu lintas web dengan enkripsi SSL/TLS adalah...",
-      OPSI_A: "",
-      OPSI_B: "",
-      OPSI_C: "",
-      OPSI_D: "",
-      OPSI_E: "",
-      KUNCI_JAWABAN: "HTTPS; Hypertext Transfer Protocol Secure",
-      BOBOT: 2,
-      PEMBAHASAN: "Pisahkan variasi jawaban benar dengan tanda titik koma (;).",
-      GAMBAR_URL: ""
+      No: 4,
+      Tipe_Soal: "benar_salah",
+      Pertanyaan: "Alamat IP 192.168.1.1 termasuk dalam kategori IP Private kelas C.",
+      Opsi_A: "",
+      Opsi_A_Gambar: "",
+      Opsi_B: "",
+      Opsi_B_Gambar: "",
+      Opsi_C: "",
+      Opsi_C_Gambar: "",
+      Opsi_D: "",
+      Opsi_D_Gambar: "",
+      Opsi_E: "",
+      Opsi_E_Gambar: "",
+      Kunci_Jawaban: "BENAR",
+      Bobot: 1,
+      Pembahasan: "Rentang 192.168.0.0 - 192.168.255.255 adalah IP Private kelas C.",
+      Gambar_URL: ""
     },
     {
-      TIPE_SOAL: "esai",
-      PERTANYAAN: "Jelaskan perbedaan utama antara topologi Star dan topologi Mesh pada jaringan komputer!",
-      OPSI_A: "",
-      OPSI_B: "",
-      OPSI_C: "",
-      OPSI_D: "",
-      OPSI_E: "",
-      KUNCI_JAWABAN: "",
-      BOBOT: 5,
-      PEMBAHASAN: "Pedoman skor: Penjelasan pusat kendali Star (2.5 poin) dan redundansi koneksi Mesh (2.5 poin).",
-      GAMBAR_URL: ""
+      No: 5,
+      Tipe_Soal: "isian_singkat",
+      Pertanyaan:
+        "Protokol standar yang digunakan untuk mengamankan lalu lintas web dengan enkripsi SSL/TLS adalah...",
+      Opsi_A: "",
+      Opsi_A_Gambar: "",
+      Opsi_B: "",
+      Opsi_B_Gambar: "",
+      Opsi_C: "",
+      Opsi_C_Gambar: "",
+      Opsi_D: "",
+      Opsi_D_Gambar: "",
+      Opsi_E: "",
+      Opsi_E_Gambar: "",
+      Kunci_Jawaban: "HTTPS; Hypertext Transfer Protocol Secure",
+      Bobot: 2,
+      Pembahasan: "Pisahkan variasi jawaban benar dengan tanda titik koma (;).",
+      Gambar_URL: ""
+    },
+    {
+      No: 6,
+      Tipe_Soal: "esai",
+      Pertanyaan:
+        "Jelaskan perbedaan utama antara topologi Star dan topologi Mesh pada jaringan komputer!",
+      Opsi_A: "",
+      Opsi_A_Gambar: "",
+      Opsi_B: "",
+      Opsi_B_Gambar: "",
+      Opsi_C: "",
+      Opsi_C_Gambar: "",
+      Opsi_D: "",
+      Opsi_D_Gambar: "",
+      Opsi_E: "",
+      Opsi_E_Gambar: "",
+      Kunci_Jawaban: "",
+      Bobot: 5,
+      Pembahasan:
+        "Pedoman skor: Penjelasan pusat kendali Star (2.5 poin) dan redundansi koneksi Mesh (2.5 poin).",
+      Gambar_URL: ""
+    }
+  ];
+
+  const guideRows = [
+    {
+      Nama_Kolom: "No",
+      Status: "Opsional",
+      Aturan_Pengisian: "Nomor urut soal (1, 2, 3, ...)."
+    },
+    {
+      Nama_Kolom: "Tipe_Soal",
+      Status: "Wajib",
+      Aturan_Pengisian: "Isi salah satu: pg | pg_kompleks | benar_salah | isian_singkat | esai"
+    },
+    {
+      Nama_Kolom: "Pertanyaan",
+      Status: "Wajib",
+      Aturan_Pengisian: "Teks butir pertanyaan soal."
+    },
+    {
+      Nama_Kolom: "Opsi_A s.d. Opsi_E",
+      Status: "Wajib untuk PG",
+      Aturan_Pengisian:
+        "Teks pilihan jawaban A sampai E. Boleh dikosongkan jika opsi hanya menggunakan gambar."
+    },
+    {
+      Nama_Kolom: "Opsi_A_Gambar s.d. Opsi_E_Gambar",
+      Status: "Opsional",
+      Aturan_Pengisian:
+        "Direct link gambar (.jpg/.png/.webp atau link Google Drive) untuk masing-masing pilihan A sampai E."
+    },
+    {
+      Nama_Kolom: "Kunci_Jawaban",
+      Status: "Wajib (kecuali Esai)",
+      Aturan_Pengisian:
+        "PG: huruf tunggal (A-E) | PG Kompleks: pisah koma (A, C) | Benar/Salah: BENAR atau SALAH | Isian: pisah titik koma (;)."
+    },
+    {
+      Nama_Kolom: "Bobot",
+      Status: "Wajib",
+      Aturan_Pengisian: "Angka bobot nilai per butir soal (contoh: 1, 2, atau 5)."
+    },
+    {
+      Nama_Kolom: "Pembahasan",
+      Status: "Opsional",
+      Aturan_Pengisian: "Catatan pembahasan atau pedoman penskoran (tersimpan terproteksi)."
+    },
+    {
+      Nama_Kolom: "Gambar_URL",
+      Status: "Opsional",
+      Aturan_Pengisian:
+        "Direct link gambar utama di atas pertanyaan (mendukung tautan hosting gambar maupun Google Drive)."
     }
   ];
 
   const wb = window.XLSX.utils.book_new();
-  const ws = window.XLSX.utils.json_to_sheet(templateRows);
-  window.XLSX.utils.book_append_sheet(wb, ws, "Template_Soal");
-  window.XLSX.writeFile(wb, "Template_Import_Soal_E-EXAM.xlsx");
+  const wsSoal = window.XLSX.utils.json_to_sheet(templateRows);
+  wsSoal["!cols"] = [
+    { wch: 6 },  // No
+    { wch: 15 }, // Tipe_Soal
+    { wch: 48 }, // Pertanyaan
+    { wch: 22 }, // Opsi_A
+    { wch: 28 }, // Opsi_A_Gambar
+    { wch: 22 }, // Opsi_B
+    { wch: 28 }, // Opsi_B_Gambar
+    { wch: 22 }, // Opsi_C
+    { wch: 28 }, // Opsi_C_Gambar
+    { wch: 22 }, // Opsi_D
+    { wch: 28 }, // Opsi_D_Gambar
+    { wch: 22 }, // Opsi_E
+    { wch: 28 }, // Opsi_E_Gambar
+    { wch: 16 }, // Kunci_Jawaban
+    { wch: 8 },  // Bobot
+    { wch: 36 }, // Pembahasan
+    { wch: 30 }  // Gambar_URL
+  ];
+  window.XLSX.utils.book_append_sheet(wb, wsSoal, "Template_Soal");
+
+  const wsGuide = window.XLSX.utils.json_to_sheet(guideRows);
+  wsGuide["!cols"] = [{ wch: 32 }, { wch: 20 }, { wch: 76 }];
+  window.XLSX.utils.book_append_sheet(wb, wsGuide, "Petunjuk_Pengisian");
+
+  window.XLSX.writeFile(wb, "Template_Import_Soal_Bergambar_SMKN1Jonggat.xlsx");
 }
 
 async function handleExcelFileSelected(e) {
@@ -294,15 +440,15 @@ async function handleExcelFileSelected(e) {
         <tr>
           <td>${rowNum}</td>
           <td><span class="badge badge-blue">${escapeHtml(result.tipeLabel)}</span></td>
-          <td style="max-width:260px;">${escapeHtml(result.pertanyaanPreview)}</td>
+          <td style="max-width:240px;">${escapeHtml(result.pertanyaanPreview)}</td>
+          <td>${escapeHtml(result.gambarPreview)}</td>
           <td><strong>${escapeHtml(result.kunciPreview)}</strong></td>
           <td>${result.bobot}</td>
           <td>
-            ${
-              result.valid
-                ? `<span class="badge badge-success">Valid</span>`
-                : `<span class="badge badge-danger">${escapeHtml(result.error)}</span>`
-            }
+            ${result.valid
+          ? `<span class="badge badge-success">Valid</span>`
+          : `<span class="badge badge-danger">${escapeHtml(result.error)}</span>`
+        }
           </td>
         </tr>
       `);
@@ -336,6 +482,21 @@ function normalizeRowKeys(row) {
   return out;
 }
 
+function normalizeDirectImageUrl(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url) return "";
+
+  const driveFileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (driveFileMatch) {
+    return `https://lh3.googleusercontent.com/d/${driveFileMatch[1]}`;
+  }
+  const driveOpenMatch = url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+  if (driveOpenMatch) {
+    return `https://lh3.googleusercontent.com/d/${driveOpenMatch[1]}`;
+  }
+  return url;
+}
+
 function validateAndTransformRow(row, rowNum) {
   const rawTipe = (row.TIPE_SOAL || row.JENIS_SOAL || "pg").toLowerCase();
   const tipeMap = {
@@ -360,16 +521,17 @@ function validateAndTransformRow(row, rowNum) {
   const bobotNum = parseFloat(row.BOBOT);
   const bobot = !isNaN(bobotNum) && bobotNum > 0 ? bobotNum : 1;
   const pembahasan = row.PEMBAHASAN || "";
-  const gambarUrl = row.GAMBAR_URL || row.URL_GAMBAR || "";
+  const gambarUrl = normalizeDirectImageUrl(row.GAMBAR_URL || row.URL_GAMBAR || "");
   const rawKunci = row.KUNCI_JAWABAN || row.KUNCI || "";
 
-  const previewText = pertanyaan.length > 65 ? pertanyaan.slice(0, 65) + "..." : pertanyaan || "(Kosong)";
+  const previewText = pertanyaan.length > 60 ? pertanyaan.slice(0, 60) + "..." : pertanyaan || "(Kosong)";
 
   if (!tipeSoal) {
     return {
       valid: false,
       tipeLabel: rawTipe,
       pertanyaanPreview: previewText,
+      gambarPreview: "-",
       kunciPreview: rawKunci || "-",
       bobot,
       error: `Tipe soal "${rawTipe}" tidak dikenal`
@@ -381,6 +543,7 @@ function validateAndTransformRow(row, rowNum) {
       valid: false,
       tipeLabel: tipeSoal,
       pertanyaanPreview: "(Kosong)",
+      gambarPreview: "-",
       kunciPreview: rawKunci || "-",
       bobot,
       error: "Teks pertanyaan wajib diisi"
@@ -395,9 +558,27 @@ function validateAndTransformRow(row, rowNum) {
   if (tipeSoal === "pg" || tipeSoal === "pg_kompleks") {
     const letters = ["A", "B", "C", "D", "E"];
     letters.forEach((L) => {
-      const optText = row[`OPSI_${L}`] || row[`PILIHAN_${L}`] || "";
-      if (optText) {
-        pilihan.push({ id: L, teks: optText });
+      let optText = row[`OPSI_${L}`] || row[`PILIHAN_${L}`] || "";
+      let optImg = normalizeDirectImageUrl(
+        row[`OPSI_${L}_GAMBAR`] || row[`GAMBAR_OPSI_${L}`] || ""
+      );
+
+      // Otomatis deteksi jika link gambar ditempel langsung pada kolom teks OPSI_A..OPSI_E
+      if (
+        !optImg &&
+        (/^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg)(\?\S*)?$/i.test(optText) ||
+          /^https:\/\/(drive\.google\.com|lh3\.googleusercontent\.com)\/\S+$/i.test(optText))
+      ) {
+        optImg = normalizeDirectImageUrl(optText);
+        optText = "";
+      }
+
+      if (optText || optImg) {
+        pilihan.push({
+          id: L,
+          teks: optText,
+          gambarUrl: optImg || null
+        });
       }
     });
 
@@ -406,9 +587,10 @@ function validateAndTransformRow(row, rowNum) {
         valid: false,
         tipeLabel: tipeSoal,
         pertanyaanPreview: previewText,
+        gambarPreview: "-",
         kunciPreview,
         bobot,
-        error: "Minimal isi OPSI_A dan OPSI_B"
+        error: "Minimal isi OPSI_A dan OPSI_B (teks atau gambar)"
       };
     }
 
@@ -420,6 +602,7 @@ function validateAndTransformRow(row, rowNum) {
           valid: false,
           tipeLabel: tipeSoal,
           pertanyaanPreview: previewText,
+          gambarPreview: "-",
           kunciPreview,
           bobot,
           error: "Kunci PG harus huruf opsi yang terisi (A-E)"
@@ -438,6 +621,7 @@ function validateAndTransformRow(row, rowNum) {
           valid: false,
           tipeLabel: tipeSoal,
           pertanyaanPreview: previewText,
+          gambarPreview: "-",
           kunciPreview,
           bobot,
           error: "Kunci PG Kompleks tidak valid (contoh: A, C)"
@@ -457,6 +641,7 @@ function validateAndTransformRow(row, rowNum) {
         valid: false,
         tipeLabel: tipeSoal,
         pertanyaanPreview: previewText,
+        gambarPreview: "-",
         kunciPreview,
         bobot,
         error: "Kunci harus BENAR atau SALAH"
@@ -473,6 +658,7 @@ function validateAndTransformRow(row, rowNum) {
         valid: false,
         tipeLabel: tipeSoal,
         pertanyaanPreview: previewText,
+        gambarPreview: "-",
         kunciPreview: "-",
         bobot,
         error: "Kunci isian singkat wajib diisi"
@@ -485,16 +671,22 @@ function validateAndTransformRow(row, rowNum) {
     kunciPreview = pembahasan ? "Ada Pedoman" : "Koreksi Manual";
   }
 
+  const optImgCount = pilihan.filter((p) => !!p.gambarUrl).length;
+  const imgBadges = [];
+  if (gambarUrl) imgBadges.push("Soal");
+  if (optImgCount > 0) imgBadges.push(`${optImgCount} Opsi`);
+
   return {
     valid: true,
     tipeLabel: tipeSoal,
     pertanyaanPreview: previewText,
+    gambarPreview: imgBadges.length > 0 ? imgBadges.join(" + ") : "-",
     kunciPreview,
     bobot,
     data: {
       tipeSoal,
       pertanyaan,
-      gambarUrl,
+      gambarUrl: gambarUrl || null,
       pilihan,
       bobot,
       kunciJawaban,
@@ -546,6 +738,10 @@ async function executeImportToFirestore() {
         updatedAt: serverTimestamp()
       });
     }
+
+    await updateDoc(doc(db, "question_banks", bankId), {
+      jumlahSoal: increment(savedCount)
+    }).catch(() => { });
 
     closeModal("importExcelSoalModal");
     alert(`Berhasil mengimpor ${savedCount} butir soal ke Bank Soal!`);
