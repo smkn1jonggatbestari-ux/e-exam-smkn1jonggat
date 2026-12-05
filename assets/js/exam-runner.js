@@ -21,13 +21,16 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
-const pageName = window.location.pathname.split("/").pop();
+const rawPageName = window.location.pathname.split("/").pop() || "";
+const pageName = rawPageName.endsWith(".html") ? rawPageName : `${rawPageName}.html`;
+
 function escapeHtml(str) {
   return String(str || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 // ==========================================================================
@@ -38,7 +41,6 @@ if (pageName === "dashboard-siswa.html") {
   let availableExams = [];
   let subjectMap = {};
   let sessionMap = {};
-  let resultMap = {};
 
   document.addEventListener("app:userReady", async (e) => {
     studentProfile = e.detail;
@@ -58,7 +60,6 @@ if (pageName === "dashboard-siswa.html") {
     }
 
     try {
-      // Query sesuai aturan keamanan Firestore: status == 'aktif' dan classIds array-contains classId
       const examsQuery = query(
         collection(db, "exams"),
         where("status", "==", "aktif"),
@@ -256,8 +257,8 @@ if (pageName === "ruang-ujian.html") {
   let orderedQuestions = [];
   let currentQuestionIndex = 0;
 
-  let answersMap = {}; // { questionId: string | string[] }
-  let flagsMap = {};   // { questionId: boolean }
+  let answersMap = {};
+  let flagsMap = {};
 
   let serverTimeOffsetMs = 0;
   let timerInterval = null;
@@ -313,7 +314,7 @@ if (pageName === "ruang-ujian.html") {
       document.getElementById("studentInfoHeader").textContent =
         `${studentProfile.namaLengkap} (${studentProfile.nomorInduk || "-"}) • ${studentProfile.namaKelas || ""}`;
 
-      // 3. Cek Sesi Ujian Siswa (Gunakan query studentUid agar aman dari rule resource == null)
+      // 3. Cek Sesi Ujian Siswa
       sessionId = `${examId}_${studentProfile.uid}`;
       const existingSessionsSnap = await getDocs(
         query(
@@ -334,7 +335,6 @@ if (pageName === "ruang-ujian.html") {
           return;
         }
 
-        // Ambil soal publik untuk menentukan urutan opsi jika acakOpsi aktif
         const questionDocsMap = await fetchPublicQuestions(rawQuestionIds);
         const urutanSoal = examData.acakSoal ? fisherYatesShuffle(rawQuestionIds) : rawQuestionIds;
 
@@ -347,7 +347,6 @@ if (pageName === "ruang-ujian.html") {
           }
         });
 
-        // Tulis sesi dengan serverTimestamp() untuk kalibrasi waktu server yang tepercaya
         await setDoc(sessionRef, {
           examId,
           studentUid: studentProfile.uid,
@@ -362,13 +361,11 @@ if (pageName === "ruang-ujian.html") {
           violationCount: 0
         });
 
-        // Baca langsung dari server untuk memperoleh stempel waktu server akurat
         const createdServerSnap = await getDocFromServer(sessionRef);
         const createdData = createdServerSnap.data();
         const serverStartedMs = createdData.startedAt.toMillis();
         serverTimeOffsetMs = serverStartedMs - Date.now();
 
-        // Validasi jadwal server
         const examStartMs = examData.waktuMulai?.toMillis ? examData.waktuMulai.toMillis() : 0;
         const examEndMs = examData.waktuSelesai?.toMillis ? examData.waktuSelesai.toMillis() : Infinity;
 
@@ -383,7 +380,6 @@ if (pageName === "ruang-ujian.html") {
           return;
         }
 
-        // Batas waktu sesi = waktu mulai server + durasi menit (tidak melebihi waktuSelesai ujian)
         const durationEndMs = serverStartedMs + (examData.durasiMenit || 60) * 60 * 1000;
         const finalExpiresMs = Math.min(durationEndMs, examEndMs);
 
@@ -396,7 +392,6 @@ if (pageName === "ruang-ujian.html") {
           expiresAt: Timestamp.fromMillis(finalExpiresMs)
         };
 
-        // Inisialisasi dokumen jawaban kosong
         await setDoc(doc(db, "exam_answers", sessionId), {
           examId,
           studentUid: studentProfile.uid,
@@ -420,7 +415,6 @@ if (pageName === "ruang-ujian.html") {
           return;
         }
 
-        // Cegah pembukaan sesi pada perangkat berbeda
         if (existingDoc.deviceLockId && existingDoc.deviceLockId !== deviceId) {
           alert(
             "Sesi ujian ini sedang aktif pada perangkat atau browser lain! Setiap peserta hanya diizinkan memiliki satu sesi aktif."
@@ -429,7 +423,6 @@ if (pageName === "ruang-ujian.html") {
           return;
         }
 
-        // Kalibrasi ulang waktu server saat melanjutkan sesi
         await updateDoc(sessionRef, {
           deviceLockId: deviceId,
           activeTabToken: tabInstanceId,
@@ -459,10 +452,10 @@ if (pageName === "ruang-ujian.html") {
         })
         .filter(Boolean);
 
-      // 5. Pulihkan Jawaban Tersimpan (Gabungan Cloud Firestore & Backup Lokal Offline)
+      // 5. Pulihkan Jawaban Tersimpan
       await restoreSavedAnswers();
 
-      // 6. Aktifkan Pantauan Sesi Real-Time (Deteksi tab ganda / penguncian oleh pengawas)
+      // 6. Aktifkan Pantauan Sesi Real-Time
       startSessionRealtimeGuard(sessionRef);
 
       // 7. Jalankan Timer Mundur Berbasis Waktu Server
@@ -474,7 +467,6 @@ if (pageName === "ruang-ujian.html") {
       bindExamControls();
       bindOfflineSyncListeners();
 
-      // Ekspor konteks sesi untuk modul Anti-Cheating (Tahap 6)
       window.EExamSessionContext = {
         examData,
         sessionData,
@@ -507,7 +499,7 @@ if (pageName === "ruang-ujian.html") {
     try {
       const raw = localStorage.getItem(localKey);
       if (raw) localBackup = JSON.parse(raw);
-    } catch (_) {}
+    } catch (_) { }
 
     let cloudAnswers = {};
     let cloudFlags = {};
@@ -521,7 +513,6 @@ if (pageName === "ruang-ujian.html") {
       console.warn("Memuat dari cadangan lokal karena koneksi terbatas:", err.message);
     }
 
-    // Gabungkan jawaban cloud dengan cadangan lokal jika ada yang belum sempat tersinkron
     answersMap = { ...cloudAnswers, ...(localBackup?.jawaban || {}) };
     flagsMap = { ...cloudFlags, ...(localBackup?.raguRagu || {}) };
 
@@ -535,7 +526,6 @@ if (pageName === "ruang-ujian.html") {
       if (!snap.exists() || isSubmittingExam) return;
       const latest = snap.data();
 
-      // Jika tab lain di perangkat yang sama membuka ujian ini, hentikan tab lama
       if (latest.activeTabToken && latest.activeTabToken !== tabInstanceId) {
         clearInterval(timerInterval);
         alert("Ujian ini telah dibuka pada tab browser lain. Sesi pada tab ini dihentikan.");
@@ -562,7 +552,6 @@ if (pageName === "ruang-ujian.html") {
       : Date.now() + (examData.durasiMenit || 60) * 60 * 1000;
 
     const updateTick = () => {
-      // Waktu sekarang yang tepercaya = jam lokal + offset kalibrasi server
       const trustedNowMs = Date.now() + serverTimeOffsetMs;
       const remainingMs = expiresAtMs - trustedNowMs;
 
@@ -589,7 +578,7 @@ if (pageName === "ruang-ujian.html") {
   }
 
   // ==========================================================================
-  // RENDER SOAL SATU PER SATU & INTERAKSI JAWABAN
+  // RENDER SOAL SATU PER SATU & INTERAKSI JAWABAN (TERMASUK GAMBAR OPSI)
   // ==========================================================================
   function renderCurrentQuestion() {
     const q = orderedQuestions[currentQuestionIndex];
@@ -618,10 +607,19 @@ if (pageName === "ruang-ujian.html") {
         .map((opt, idx) => {
           const isSelected = currentAns === opt.id;
           const badgeLetter = displayLetters[idx] || opt.id;
+          const textHtml = opt.teks
+            ? `<div style="font-size: 15px; line-height: 1.55;">${escapeHtml(opt.teks)}</div>`
+            : "";
+          const imgHtml = opt.gambarUrl
+            ? `<img src="${escapeHtml(opt.gambarUrl)}" alt="Gambar Opsi ${badgeLetter}" style="max-height: 160px; max-width: 100%; border-radius: 8px; margin-top: ${opt.teks ? "8px" : "0"}; display: block;" />`
+            : "";
           return `
             <div class="option-choice-card ${isSelected ? "selected" : ""}" data-opt-id="${opt.id}">
               <div class="option-letter-badge">${badgeLetter}</div>
-              <div style="flex: 1; font-size: 15px; line-height: 1.55;">${escapeHtml(opt.teks)}</div>
+              <div style="flex: 1;">
+                ${textHtml}
+                ${imgHtml}
+              </div>
             </div>`;
         })
         .join("");
@@ -642,10 +640,19 @@ if (pageName === "ruang-ujian.html") {
           .map((opt, idx) => {
             const isSelected = selectedArr.includes(opt.id);
             const badgeLetter = displayLetters[idx] || opt.id;
+            const textHtml = opt.teks
+              ? `<div style="font-size: 15px; line-height: 1.55;">${escapeHtml(opt.teks)}</div>`
+              : "";
+            const imgHtml = opt.gambarUrl
+              ? `<img src="${escapeHtml(opt.gambarUrl)}" alt="Gambar Opsi ${badgeLetter}" style="max-height: 160px; max-width: 100%; border-radius: 8px; margin-top: ${opt.teks ? "8px" : "0"}; display: block;" />`
+              : "";
             return `
               <div class="option-choice-card ${isSelected ? "selected" : ""}" data-opt-id="${opt.id}">
                 <div class="option-letter-badge">${isSelected ? "✓" : badgeLetter}</div>
-                <div style="flex: 1; font-size: 15px; line-height: 1.55;">${escapeHtml(opt.teks)}</div>
+                <div style="flex: 1;">
+                  ${textHtml}
+                  ${imgHtml}
+                </div>
               </div>`;
           })
           .join("");
@@ -785,7 +792,7 @@ if (pageName === "ruang-ujian.html") {
           savedAt: Date.now()
         })
       );
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function scheduleCloudAutoSave() {
@@ -924,7 +931,6 @@ if (pageName === "ruang-ujian.html") {
     }
 
     try {
-      // 1. Pastikan jawaban terakhir tersimpan ke Firestore sebelum sesi dikunci
       await setDoc(
         doc(db, "exam_answers", sessionId),
         {
@@ -937,18 +943,15 @@ if (pageName === "ruang-ujian.html") {
         { merge: true }
       );
 
-      // 2. Ubah status sesi menjadi 'submitted' (mencegah pengiriman ganda & pengeditan ulang)
       await updateDoc(doc(db, "exam_sessions", sessionId), {
         status: "submitted",
         submittedAt: serverTimestamp()
       });
 
-      // 3. Hapus cadangan lokal karena sudah tersimpan final di server
       try {
         localStorage.removeItem(`eexam_backup_${sessionId}`);
-      } catch (_) {}
+      } catch (_) { }
 
-      // 4. Panggil fungsi server aman untuk menghitung nilai (Netlify Function)
       try {
         const idToken = await currentUser.getIdToken();
         await fetch("/.netlify/functions/grade-exam", {
@@ -960,7 +963,7 @@ if (pageName === "ruang-ujian.html") {
           body: JSON.stringify({ examId })
         });
       } catch (serverErr) {
-        console.warn("Fungsi penilaian server belum aktif (akan diproses saat deploy Netlify):", serverErr);
+        console.warn("Fungsi penilaian server belum aktif:", serverErr);
       }
 
       if (unsubscribeSessionListener) unsubscribeSessionListener();
@@ -1017,13 +1020,5 @@ if (pageName === "ruang-ujian.html") {
       esai: "Esai / Uraian"
     };
     return labels[tipe] || tipe;
-  }
-
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   }
 }
