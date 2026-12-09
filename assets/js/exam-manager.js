@@ -1,5 +1,5 @@
 // ==========================================================================
-// E-EXAM SMKN 1 JONGGAT - EXAM PACKAGE MANAGER & MONITORING MODULE
+// E-EXAM SMKN 1 JONGGAT - EXAM PACKAGE MANAGER, SORTING & MONITORING MODULE
 // Dikembangkan oleh Sahroni
 // ==========================================================================
 
@@ -28,7 +28,6 @@ let selectedBankQuestionList = [];
 document.addEventListener("app:userReady", async (e) => {
   currentUser = e.detail;
 
-  // Normalisasi nama halaman agar tetap terbaca baik dengan atau tanpa ".html" di Netlify
   const rawPage = window.location.pathname.split("/").pop() || "";
   const page = rawPage.endsWith(".html") ? rawPage : `${rawPage}.html`;
 
@@ -46,7 +45,6 @@ async function initGuruDashboard() {
   try {
     const isGuru = currentUser.role === "guru";
 
-    // Filter Bank Soal, Butir Soal & Ujian hanya milik guru yang sedang login
     const banksQuery = isGuru
       ? query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid))
       : collection(db, "question_banks");
@@ -72,7 +70,6 @@ async function initGuruDashboard() {
       myBankIds.add(d.id);
     });
 
-    // Hitung jumlah butir soal aktual di dalam Bank Soal milik guru tersebut
     let totalButir = 0;
     questionsSnap.forEach((d) => {
       const qData = d.data();
@@ -89,12 +86,24 @@ async function initGuruDashboard() {
 
     const myExamIds = [];
     const examMap = {};
-    let activeExamRows = "";
+    const examList = [];
 
     examsSnap.forEach((d) => {
-      const ex = d.data();
+      const ex = { id: d.id, ...d.data() };
       myExamIds.push(d.id);
       examMap[d.id] = ex;
+      examList.push(ex);
+    });
+
+    // Urutkan daftar ujian di Dashboard Guru berdasarkan jadwal terbaru
+    examList.sort((a, b) => {
+      const startA = a.waktuMulai?.toMillis ? a.waktuMulai.toMillis() : 0;
+      const startB = b.waktuMulai?.toMillis ? b.waktuMulai.toMillis() : 0;
+      return startB - startA;
+    });
+
+    let activeExamRows = "";
+    examList.forEach((ex) => {
       const kelasNames = (ex.classIds || []).map((cid) => classMap[cid] || cid).join(", ");
       const statusBadge =
         ex.status === "aktif"
@@ -160,10 +169,46 @@ async function initGuruDashboard() {
 }
 
 // ==========================================================================
-// B. MANAJEMEN PAKET UJIAN & MONITORING SESI
+// B. MANAJEMEN PAKET UJIAN, PENGURUTAN & MONITORING SESI
 // ==========================================================================
+function setupExamSortControl() {
+  const filterStatusEl = document.getElementById("filterExamStatus");
+  if (!filterStatusEl || document.getElementById("sortExamBy")) return;
+
+  // Bungkus kedua dropdown dalam satu grup horizontal agar sejajar ke samping
+  const groupWrap = document.createElement("div");
+  groupWrap.id = "examFilterSortGroup";
+  groupWrap.style.cssText = "display: flex; flex-wrap: wrap; gap: 10px; align-items: center;";
+
+  filterStatusEl.parentNode.insertBefore(groupWrap, filterStatusEl);
+  groupWrap.appendChild(filterStatusEl);
+
+  if (!filterStatusEl.style.width) {
+    filterStatusEl.style.width = "auto";
+  }
+
+  const sortSelect = document.createElement("select");
+  sortSelect.id = "sortExamBy";
+  sortSelect.className = filterStatusEl.className || "form-control";
+  sortSelect.style.width = "auto";
+  sortSelect.style.minWidth = "215px";
+  sortSelect.style.maxWidth = "100%";
+  sortSelect.innerHTML = `
+    <option value="jadwal_desc">Urutkan: Jadwal Terbaru</option>
+    <option value="jadwal_asc">Urutkan: Jadwal Terlama (Kronologis)</option>
+    <option value="dibuat_desc">Urutkan: Baru Dibuat</option>
+    <option value="nama_asc">Urutkan: Nama Ujian (A - Z)</option>
+    <option value="kelas_asc">Urutkan: Kelas Target (A - Z)</option>
+  `;
+
+  groupWrap.appendChild(sortSelect);
+  sortSelect.addEventListener("change", renderExamsTable);
+}
+
 async function initUjianPage() {
   try {
+    setupExamSortControl();
+
     const isGuru = currentUser.role === "guru";
     const banksQuery = isGuru
       ? query(collection(db, "question_banks"), where("createdBy", "==", currentUser.uid))
@@ -204,7 +249,6 @@ async function initUjianPage() {
         .map((b) => `<option value="${b.id}">${escapeHtml(b.judulBank)} (${b.jumlahSoal || 0} Soal)</option>`)
         .join("");
 
-    // Saat Bank Soal dipilih, tampilkan daftar butir soal untuk dipilih ke paket ujian
     bankSelect.addEventListener("change", async () => {
       await loadBankQuestionsForExamPicker(bankSelect.value, null);
     });
@@ -305,7 +349,6 @@ async function initUjianPage() {
 
     await loadExams();
 
-    // Otomatis buka modal pembuatan ujian jika datang dari tombol Tindakan Cepat (?action=new / ?new=1)
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get("action") === "new" || urlParams.get("new") === "1" || window.location.hash === "#new") {
       openCreateExamModal();
@@ -369,6 +412,7 @@ async function loadExams() {
 function renderExamsTable() {
   const tbody = document.getElementById("examsTableBody");
   const filterStatus = document.getElementById("filterExamStatus").value;
+  const sortMode = document.getElementById("sortExamBy")?.value || "jadwal_desc";
 
   const subjectMap = {};
   cachedSubjects.forEach((s) => (subjectMap[s.id] = s.namaMapel));
@@ -390,7 +434,30 @@ function renderExamsTable() {
     return;
   }
 
-  tbody.innerHTML = filtered
+  const sorted = [...filtered].sort((a, b) => {
+    const startA = a.waktuMulai?.toMillis ? a.waktuMulai.toMillis() : 0;
+    const startB = b.waktuMulai?.toMillis ? b.waktuMulai.toMillis() : 0;
+    const createdA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+    const createdB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+
+    if (sortMode === "jadwal_asc") {
+      return startA - startB;
+    }
+    if (sortMode === "dibuat_desc") {
+      return createdB - createdA;
+    }
+    if (sortMode === "nama_asc") {
+      return (a.judulUjian || "").localeCompare(b.judulUjian || "", "id");
+    }
+    if (sortMode === "kelas_asc") {
+      const kelasA = (a.classIds || []).map((id) => classMap[id] || id).join(", ");
+      const kelasB = (b.classIds || []).map((id) => classMap[id] || id).join(", ");
+      return kelasA.localeCompare(kelasB, "id");
+    }
+    return startB - startA;
+  });
+
+  tbody.innerHTML = sorted
     .map((ex) => {
       const kelasNames = (ex.classIds || []).map((id) => classMap[id] || id).join(", ");
       const mulaiStr = ex.waktuMulai?.toDate ? ex.waktuMulai.toDate().toLocaleString("id-ID") : "-";
@@ -513,7 +580,9 @@ window.openExamMonitoring = async (examId) => {
       return;
     }
 
+    const isAdmin = currentUser?.role === "admin";
     let rows = "";
+
     sessionsSnap.forEach((d) => {
       const s = d.data();
       const student = userMap[s.studentUid] || {};
@@ -539,7 +608,16 @@ window.openExamMonitoring = async (examId) => {
 
       let actionButtons = "";
       if (isSubmitted) {
-        actionButtons = `<span style="font-size:12px;color:#047857;font-weight:600;">Selesai</span>`;
+        actionButtons = isAdmin
+          ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+              <span style="font-size:12px;color:#047857;font-weight:600;">Selesai</span>
+              <button type="button" class="btn btn-outline btn-sm" style="border-color:#0284c7;color:#0369a1;"
+                onclick="window.reopenStudentExam('${d.id}', '${examId}', '${s.studentUid}', '${encodedName}')"
+                title="Buka kembali sesi agar siswa dapat melanjutkan nomor yang belum dijawab">
+                <i class="ri-play-circle-line"></i> Buka Lagi Ujian
+              </button>
+            </div>`
+          : `<span style="font-size:12px;color:#047857;font-weight:600;">Selesai</span>`;
       } else {
         const unlockBtn = isLockedSession
           ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.unlockStudentSession('${d.id}', '${examId}')">
@@ -609,6 +687,55 @@ window.resetStudentDevice = async (sessionId, examId, encodedName) => {
     );
   } catch (err) {
     alert("Gagal mereset kunci perangkat: " + err.message);
+  }
+};
+
+// Khusus Admin: Buka kembali ujian yang sudah dikumpulkan tanpa menghapus jawaban lama
+window.reopenStudentExam = async (sessionId, examId, studentUid, encodedName) => {
+  if (currentUser?.role !== "admin") {
+    alert("Fitur membuka kembali ujian yang sudah dikumpulkan hanya dapat dilakukan oleh Admin.");
+    return;
+  }
+
+  const studentName = decodeURIComponent(encodedName || "Siswa");
+  if (
+    !confirm(
+      `Buka kembali ujian untuk "${studentName}"?\n\nJawaban yang sudah dikerjakan TETAP TERSIMPAN. Siswa dapat login kembali dan menekan "Lanjutkan Ujian" untuk mengisi nomor yang belum dijawab.`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    // 1. Hapus rekaman nilai sementara di exam_results agar tidak ganda saat dikumpulkan ulang
+    const resSnap = await getDocs(
+      query(collection(db, "exam_results"), where("examId", "==", examId))
+    );
+
+    const tasks = [];
+    resSnap.forEach((d) => {
+      if (d.data().studentUid === studentUid) {
+        tasks.push(deleteDoc(doc(db, "exam_results", d.id)));
+      }
+    });
+
+    // 2. Kembalikan status sesi ke in_progress tanpa menghapus jawaban tersimpan
+    tasks.push(
+      updateDoc(doc(db, "exam_sessions", sessionId), {
+        status: "in_progress",
+        submittedAt: null,
+        deviceLockId: null,
+        activeTabToken: null
+      })
+    );
+
+    await Promise.all(tasks);
+    await window.openExamMonitoring(examId);
+    alert(
+      `Ujian "${studentName}" berhasil dibuka kembali. Minta siswa memuat ulang halaman ujian lalu menekan tombol "Lanjutkan Ujian".`
+    );
+  } catch (err) {
+    alert("Gagal membuka kembali ujian siswa: " + err.message);
   }
 };
 
