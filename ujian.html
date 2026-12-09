@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,6 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" />
   <link rel="stylesheet" href="assets/css/style.css" />
 </head>
+
 <body>
   <div class="app-wrapper">
     <div id="sidebarMount"></div>
@@ -72,7 +74,8 @@
           <div class="form-row-2">
             <div class="form-group">
               <label for="examJudul">Nama / Judul Ujian</label>
-              <input type="text" id="examJudul" class="form-control" placeholder="Contoh: Penilaian Akhir Semester (PAS) Ganjil" required />
+              <input type="text" id="examJudul" class="form-control"
+                placeholder="Contoh: Penilaian Akhir Semester (PAS) Ganjil" required />
             </div>
             <div class="form-group">
               <label for="examSubjectId">Mata Pelajaran</label>
@@ -95,9 +98,12 @@
           <div class="form-group">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
               <label style="margin-bottom:0;">Pilih Butir Soal yang Diujikan</label>
-              <button type="button" class="btn btn-outline btn-sm" id="btnSelectAllBankQuestions">Pilih / Batal Semua</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnSelectAllBankQuestions">Pilih / Batal
+                Semua</button>
             </div>
-            <div id="examQuestionChecklist" style="max-height:160px;overflow-y:auto;border:1px solid #CBD5E1;border-radius:8px;padding:8px;background:#F8FAFC;"></div>
+            <div id="examQuestionChecklist"
+              style="max-height:160px;overflow-y:auto;border:1px solid #CBD5E1;border-radius:8px;padding:8px;background:#F8FAFC;">
+            </div>
           </div>
 
           <div class="form-row-3">
@@ -118,7 +124,8 @@
           <div class="form-row-3">
             <div class="form-group">
               <label for="examToken">Token Ujian (6 Karakter)</label>
-              <input type="text" id="examToken" class="form-control" placeholder="Otomatis / Ketik" maxlength="8" style="text-transform: uppercase;" />
+              <input type="text" id="examToken" class="form-control" placeholder="Otomatis / Ketik" maxlength="8"
+                style="text-transform: uppercase;" />
             </div>
             <div class="form-group">
               <label for="examKebijakan">Tindakan Anti-Contek</label>
@@ -204,5 +211,7 @@
       btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
     });
   </script>
+  <script type="module" src="assets/js/exam-manager.js?v=2"></script>
 </body>
+
 </html>
