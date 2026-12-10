@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,6 +9,7 @@
   <link rel="stylesheet" href="assets/css/style.css" />
   <link rel="stylesheet" href="assets/css/exam.css" />
 </head>
+
 <body>
   <div class="app-wrapper">
     <div id="sidebarMount"></div>
@@ -18,7 +20,8 @@
       <main class="content-body">
         <div class="alert-box alert-info no-print">
           <i class="ri-eye-line"></i>
-          <span>Nilai ujian ditampilkan apabila Guru atau Administrator telah mengaktifkan publikasi hasil pada ujian terkait.</span>
+          <span>Nilai dan rincian jawaban benar/salah ditampilkan apabila Guru atau Administrator telah mengaktifkan
+            publikasi hasil pada ujian terkait.</span>
         </div>
 
         <section class="card-panel">
@@ -39,11 +42,12 @@
                   <th>Benar / Salah</th>
                   <th>Status Koreksi</th>
                   <th>Nilai Akhir</th>
+                  <th class="no-print">Rincian Jawaban</th>
                 </tr>
               </thead>
               <tbody id="studentResultsTableBody">
                 <tr>
-                  <td colspan="6" style="text-align: center; padding: 24px;">
+                  <td colspan="7" style="text-align: center; padding: 24px;">
                     Memuat data hasil ujian dari Firebase Firestore...
                   </td>
                 </tr>
@@ -57,7 +61,23 @@
     </div>
   </div>
 
-  <script type="module" src="assets/js/reports.js"></script>
+  <!-- Modal Rincian Jawaban Benar & Salah Siswa -->
+  <div class="modal-backdrop" id="studentReviewModal">
+    <div class="modal-box" style="max-width: 860px; width: 95%;">
+      <div class="modal-header">
+        <h3 id="studentReviewModalTitle"><i class="ri-file-search-line"></i> Rincian Jawaban Ujian</h3>
+        <button type="button" class="modal-close-btn" id="btnCloseStudentReviewTop">&times;</button>
+      </div>
+      <div class="modal-body" id="studentReviewModalBody" style="max-height: 74vh; overflow-y: auto;">
+        <div class="alert-box alert-info">Memuat rincian soal dan kunci jawaban...</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnCloseStudentReviewBottom">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/reports.js?v=2"></script>
   <script type="module">
     import { initAppShell } from "./assets/js/ui-layout.js";
     initAppShell({
@@ -67,4 +87,5 @@
     });
   </script>
 </body>
+
 </html>
