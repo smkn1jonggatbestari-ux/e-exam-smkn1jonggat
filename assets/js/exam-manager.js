@@ -25,6 +25,10 @@ let cachedBanks = [];
 let cachedExams = [];
 let selectedBankQuestionList = [];
 
+// State untuk Monitoring Real-Time
+let currentMonitoringExamId = null;
+let cachedMonitoringEntries = [];
+
 document.addEventListener("app:userReady", async (e) => {
   currentUser = e.detail;
 
@@ -560,9 +564,202 @@ window.deleteExamItem = async (examId, judul) => {
   }
 };
 
-// Monitoring Sesi Peserta Ujian Real-Time
+// ==========================================================================
+// C. MONITORING SESI PESERTA UJIAN REAL-TIME (PENCARIAN & STATISTIK LOGIN)
+// ==========================================================================
+function ensureMonitoringControls(tbody) {
+  if (!tbody || document.getElementById("monitoringControlBar")) return;
+
+  const tableEl = tbody.closest("table");
+  if (!tableEl) return;
+
+  const insertTarget =
+    tableEl.parentElement && tableEl.parentElement.classList.contains("table-responsive")
+      ? tableEl.parentElement
+      : tableEl;
+
+  const controlBar = document.createElement("div");
+  controlBar.id = "monitoringControlBar";
+  controlBar.style.cssText =
+    "display:flex;flex-direction:column;gap:12px;margin-bottom:14px;padding:12px 14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;";
+
+  controlBar.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:10px;">
+      <div style="background:#FFFFFF;border:1px solid #DBEAFE;border-left:4px solid #2563EB;border-radius:8px;padding:8px 12px;">
+        <div style="font-size:11.5px;color:#64748B;font-weight:600;">Sudah Login</div>
+        <div id="monStatTotalLogin" style="font-size:20px;font-weight:700;color:#1E3A8A;line-height:1.25;">0</div>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #FEF3C7;border-left:4px solid #D97706;border-radius:8px;padding:8px 12px;">
+        <div style="font-size:11.5px;color:#64748B;font-weight:600;">Sedang Mengerjakan</div>
+        <div id="monStatInProgress" style="font-size:20px;font-weight:700;color:#B45309;line-height:1.25;">0</div>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #D1FAE5;border-left:4px solid #059669;border-radius:8px;padding:8px 12px;">
+        <div style="font-size:11.5px;color:#64748B;font-weight:600;">Selesai (Submitted)</div>
+        <div id="monStatSubmitted" style="font-size:20px;font-weight:700;color:#047857;line-height:1.25;">0</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <input
+        type="text"
+        id="monitoringSearchInput"
+        class="form-control"
+        placeholder="Cari nama siswa atau NISN..."
+        style="flex:1 1 220px;min-width:190px;margin:0;"
+      />
+      <select
+        id="monitoringStatusFilter"
+        class="form-control"
+        style="width:auto;min-width:185px;margin:0;"
+      >
+        <option value="all">Semua Status Peserta</option>
+        <option value="submitted">Selesai (Submitted)</option>
+        <option value="in_progress">Sedang Mengerjakan</option>
+        <option value="locked">Terkunci / Pelanggaran</option>
+      </select>
+      <button
+        type="button"
+        id="btnRefreshMonitoring"
+        class="btn btn-outline btn-sm"
+        style="white-space:nowrap;height:38px;"
+        title="Muat ulang jumlah peserta terbaru"
+      >
+        <i class="ri-refresh-line"></i> Refresh
+      </button>
+    </div>
+  `;
+
+  insertTarget.parentNode.insertBefore(controlBar, insertTarget);
+
+  document
+    .getElementById("monitoringSearchInput")
+    .addEventListener("input", renderMonitoringTable);
+  document
+    .getElementById("monitoringStatusFilter")
+    .addEventListener("change", renderMonitoringTable);
+  document.getElementById("btnRefreshMonitoring").addEventListener("click", () => {
+    if (currentMonitoringExamId) {
+      window.openExamMonitoring(currentMonitoringExamId);
+    }
+  });
+}
+
+function renderMonitoringTable() {
+  const tbody = document.getElementById("monitoringTableBody");
+  if (!tbody) return;
+
+  const keyword = (document.getElementById("monitoringSearchInput")?.value || "")
+    .trim()
+    .toLowerCase();
+  const statusFilter = document.getElementById("monitoringStatusFilter")?.value || "all";
+
+  if (cachedMonitoringEntries.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;">Belum ada siswa yang memulai sesi pada ujian ini.</td></tr>`;
+    return;
+  }
+
+  const filtered = cachedMonitoringEntries.filter((item) => {
+    const matchText =
+      !keyword ||
+      item.studentName.toLowerCase().includes(keyword) ||
+      item.nomorInduk.toLowerCase().includes(keyword);
+
+    let matchStatus = true;
+    if (statusFilter === "submitted") {
+      matchStatus = item.status === "submitted";
+    } else if (statusFilter === "in_progress") {
+      matchStatus = item.status === "in_progress";
+    } else if (statusFilter === "locked") {
+      matchStatus = item.status === "locked" || item.status === "flagged";
+    }
+
+    return matchText && matchStatus;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text-muted);">Tidak ada peserta yang cocok dengan pencarian "${escapeHtml(keyword)}".</td></tr>`;
+    return;
+  }
+
+  const isAdmin = currentUser?.role === "admin";
+  let rows = "";
+
+  filtered.forEach((item) => {
+    const encodedName = encodeURIComponent(item.studentName);
+    const statusBadge =
+      item.status === "submitted"
+        ? "badge-success"
+        : item.status === "locked" || item.status === "flagged"
+          ? "badge-danger"
+          : "badge-blue";
+
+    const isSubmitted = item.status === "submitted";
+    const isLockedSession = item.status === "locked" || item.status === "flagged";
+
+    const deviceInfoText = isSubmitted
+      ? ""
+      : item.hasDeviceLock
+        ? `<br><small style="color:var(--text-muted);"><i class="ri-smartphone-line"></i> Terkunci di 1 perangkat</small>`
+        : `<br><small style="color:#047857;"><i class="ri-check-line"></i> Bebas pindah HP</small>`;
+
+    let actionButtons = "";
+    if (isSubmitted) {
+      actionButtons = isAdmin
+        ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+            <span style="font-size:12px;color:#047857;font-weight:600;">Selesai</span>
+            <button type="button" class="btn btn-outline btn-sm" style="border-color:#0284c7;color:#0369a1;"
+              onclick="window.reopenStudentExam('${item.sessionId}', '${item.examId}', '${item.studentUid}', '${encodedName}')"
+              title="Buka kembali sesi agar siswa dapat melanjutkan nomor yang belum dijawab">
+              <i class="ri-play-circle-line"></i> Buka Lagi Ujian
+            </button>
+          </div>`
+        : `<span style="font-size:12px;color:#047857;font-weight:600;">Selesai</span>`;
+    } else {
+      const unlockBtn = isLockedSession
+        ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.unlockStudentSession('${item.sessionId}', '${item.examId}')">
+            <i class="ri-lock-unlock-line"></i> Buka Kunci Sesi
+           </button>`
+        : "";
+
+      const resetDeviceBtn = `
+        <button type="button" class="btn btn-outline btn-sm" style="border-color:#d97706;color:#b45309;"
+          onclick="window.resetStudentDevice('${item.sessionId}', '${item.examId}', '${encodedName}')"
+          title="Lepas kunci HP lama agar siswa bisa lanjut di HP/browser lain">
+          <i class="ri-smartphone-line"></i> Reset Perangkat
+        </button>`;
+
+      actionButtons = `<div style="display:flex;flex-wrap:wrap;gap:6px;">${unlockBtn}${resetDeviceBtn}</div>`;
+    }
+
+    rows += `
+      <tr>
+        <td><strong>${escapeHtml(item.studentName)}</strong><br><small>${escapeHtml(item.nomorInduk)}</small></td>
+        <td>${item.startStr}</td>
+        <td>
+          <span class="badge ${statusBadge}">${escapeHtml(item.status.toUpperCase())}</span>
+          ${deviceInfoText}
+        </td>
+        <td><strong>${item.violationCount}x</strong></td>
+        <td>${actionButtons}</td>
+      </tr>`;
+  });
+
+  tbody.innerHTML = rows;
+}
+
 window.openExamMonitoring = async (examId) => {
   const tbody = document.getElementById("monitoringTableBody");
+  ensureMonitoringControls(tbody);
+
+  const isSwitchingExam = currentMonitoringExamId !== examId;
+  currentMonitoringExamId = examId;
+
+  if (isSwitchingExam) {
+    const searchInput = document.getElementById("monitoringSearchInput");
+    const statusFilter = document.getElementById("monitoringStatusFilter");
+    if (searchInput) searchInput.value = "";
+    if (statusFilter) statusFilter.value = "all";
+  }
+
   tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;">Memuat sesi peserta ujian...</td></tr>`;
   openModal("monitoringModal");
 
@@ -575,79 +772,48 @@ window.openExamMonitoring = async (examId) => {
     const userMap = {};
     usersSnap.forEach((d) => (userMap[d.id] = d.data()));
 
-    if (sessionsSnap.empty) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;">Belum ada siswa yang memulai sesi pada ujian ini.</td></tr>`;
-      return;
-    }
-
-    const isAdmin = currentUser?.role === "admin";
-    let rows = "";
+    let totalLogin = 0;
+    let totalSubmitted = 0;
+    let totalInProgress = 0;
+    const entries = [];
 
     sessionsSnap.forEach((d) => {
       const s = d.data();
       const student = userMap[s.studentUid] || {};
-      const studentName = student.namaLengkap || s.studentUid;
-      const encodedName = encodeURIComponent(studentName);
-      const startStr = s.startedAt?.toDate ? s.startedAt.toDate().toLocaleTimeString("id-ID") : "-";
-      const statusBadge =
-        s.status === "submitted"
-          ? "badge-success"
-          : s.status === "locked" || s.status === "flagged"
-            ? "badge-danger"
-            : "badge-blue";
+      const status = s.status || "in_progress";
 
-      const isSubmitted = s.status === "submitted";
-      const isLockedSession = s.status === "locked" || s.status === "flagged";
-      const hasDeviceLock = Boolean(s.deviceLockId);
-
-      const deviceInfoText = isSubmitted
-        ? ""
-        : hasDeviceLock
-          ? `<br><small style="color:var(--text-muted);"><i class="ri-smartphone-line"></i> Terkunci di 1 perangkat</small>`
-          : `<br><small style="color:#047857;"><i class="ri-check-line"></i> Bebas pindah HP</small>`;
-
-      let actionButtons = "";
-      if (isSubmitted) {
-        actionButtons = isAdmin
-          ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-              <span style="font-size:12px;color:#047857;font-weight:600;">Selesai</span>
-              <button type="button" class="btn btn-outline btn-sm" style="border-color:#0284c7;color:#0369a1;"
-                onclick="window.reopenStudentExam('${d.id}', '${examId}', '${s.studentUid}', '${encodedName}')"
-                title="Buka kembali sesi agar siswa dapat melanjutkan nomor yang belum dijawab">
-                <i class="ri-play-circle-line"></i> Buka Lagi Ujian
-              </button>
-            </div>`
-          : `<span style="font-size:12px;color:#047857;font-weight:600;">Selesai</span>`;
+      totalLogin++;
+      if (status === "submitted") {
+        totalSubmitted++;
       } else {
-        const unlockBtn = isLockedSession
-          ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.unlockStudentSession('${d.id}', '${examId}')">
-              <i class="ri-lock-unlock-line"></i> Buka Kunci Sesi
-             </button>`
-          : "";
-
-        const resetDeviceBtn = `
-          <button type="button" class="btn btn-outline btn-sm" style="border-color:#d97706;color:#b45309;"
-            onclick="window.resetStudentDevice('${d.id}', '${examId}', '${encodedName}')"
-            title="Lepas kunci HP lama agar siswa bisa lanjut di HP/browser lain">
-            <i class="ri-smartphone-line"></i> Reset Perangkat
-          </button>`;
-
-        actionButtons = `<div style="display:flex;flex-wrap:wrap;gap:6px;">${unlockBtn}${resetDeviceBtn}</div>`;
+        totalInProgress++;
       }
 
-      rows += `
-        <tr>
-          <td><strong>${escapeHtml(studentName)}</strong><br><small>${escapeHtml(student.nomorInduk || "")}</small></td>
-          <td>${startStr}</td>
-          <td>
-            <span class="badge ${statusBadge}">${escapeHtml((s.status || "").toUpperCase())}</span>
-            ${deviceInfoText}
-          </td>
-          <td><strong>${s.violationCount || 0}x</strong></td>
-          <td>${actionButtons}</td>
-        </tr>`;
+      entries.push({
+        sessionId: d.id,
+        examId,
+        studentUid: s.studentUid || "",
+        studentName: student.namaLengkap || s.studentUid || "-",
+        nomorInduk: String(student.nomorInduk || ""),
+        startStr: s.startedAt?.toDate ? s.startedAt.toDate().toLocaleTimeString("id-ID") : "-",
+        status,
+        hasDeviceLock: Boolean(s.deviceLockId),
+        violationCount: s.violationCount || 0
+      });
     });
-    tbody.innerHTML = rows;
+
+    // Urutkan nama peserta A - Z agar lebih rapi saat dicari
+    entries.sort((a, b) => a.studentName.localeCompare(b.studentName, "id"));
+    cachedMonitoringEntries = entries;
+
+    const elTotal = document.getElementById("monStatTotalLogin");
+    const elProgress = document.getElementById("monStatInProgress");
+    const elSubmitted = document.getElementById("monStatSubmitted");
+    if (elTotal) elTotal.textContent = totalLogin;
+    if (elProgress) elProgress.textContent = totalInProgress;
+    if (elSubmitted) elSubmitted.textContent = totalSubmitted;
+
+    renderMonitoringTable();
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="5" style="color:var(--danger);padding:20px;">Error: ${err.message}</td></tr>`;
   }
